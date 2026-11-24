@@ -6,7 +6,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /srv
 COPY requirements.txt ./
-RUN pip install --no-cache-dir --disable-pip-version-check -r requirements.txt
+ARG PIP_INDEX_URL=https://pypi.org/simple
+RUN pip install --no-cache-dir --disable-pip-version-check --index-url "$PIP_INDEX_URL" -r requirements.txt
 COPY channel_checkin ./channel_checkin
 
 USER 10001:10001
