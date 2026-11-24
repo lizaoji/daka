@@ -8,11 +8,13 @@ from zipfile import BadZipFile, ZipFile
 
 from flask import Blueprint, Response, jsonify, request, send_file
 from openpyxl import Workbook, load_workbook  # type: ignore[import-untyped]
-from openpyxl.styles import Font, PatternFill  # type: ignore[import-untyped]
+from openpyxl.cell import WriteOnlyCell  # type: ignore[import-untyped]
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE  # type: ignore[import-untyped]
+from openpyxl.styles import Alignment, Font, PatternFill  # type: ignore[import-untyped]
 from openpyxl.utils.exceptions import InvalidFileException  # type: ignore[import-untyped]
 
 from .auth import actor
-from .storage import ApiError, transaction
+from .storage import ApiError, payload, transaction
 from .tasks import locked_assignments, parse_assignments
 
 
@@ -20,18 +22,34 @@ bp = Blueprint('workbooks', __name__)
 XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 HEADERS = ('渠道', '支行编号')
 MAX_WORKBOOK = 4 * 1024 * 1024
+HEADER_FILL = PatternFill('solid', fgColor='305F92')
+HEADER_FONT = Font(bold=True, color='FFFFFF')
 
 
 @bp.get('/template')
-def template() -> Response:
+@bp.get('/tasks/<int:task_id>/assignments.xlsx')
+def template(task_id: int | None = None) -> Response:
     with transaction(write=False) as connection:
         actor(admin=True)
+        assignments = []
+        filename = '渠道打卡-任务导入模板.xlsx'
+        if task_id is not None:
+            task = connection.execute('SELECT 1 FROM task WHERE id=?', (task_id,)).fetchone()
+            if task is None:
+                raise ApiError('任务不存在。', 404)
+            assignments = connection.execute(
+                'SELECT channel,branch_code FROM assignment WHERE task_id=? ORDER BY branch_code',
+                (task_id,),
+            ).fetchall()
+            filename = '渠道打卡-任务分配.xlsx'
         branches = connection.execute('SELECT code,name,district FROM branch ORDER BY code').fetchall()
         channels = connection.execute('SELECT name FROM channel ORDER BY name').fetchall()
     book = Workbook()
     sheet = book.active
     sheet.title = '任务分配'
     sheet.append(HEADERS)
+    for assignment in assignments:
+        sheet.append(tuple(assignment))
     sheet.column_dimensions['B'].number_format = '@'
     for row in range(2, max(1001, len(branches) + 2)):
         sheet.cell(row, 2).number_format = '@'
@@ -47,18 +65,102 @@ def template() -> Response:
         page.freeze_panes = 'A2'
         for key in ('A', 'B', 'C'):
             page.column_dimensions[key].width = 24
-        for cell in page[1]:
-            cell.fill = PatternFill('solid', fgColor='305F92')
-            cell.font = Font(bold=True, color='FFFFFF')
+        style_header(page)
         for row_cells in page.iter_rows():
             for cell in row_cells:
                 if isinstance(cell.value, str):
                     cell.data_type = 's'
+    return download(book, filename)
+
+
+def style_header(sheet: Any) -> None:
+    for cell in sheet[1]:
+        cell.fill = HEADER_FILL
+        cell.font = HEADER_FONT
+
+
+def coverage_rows(value: Any, max_rows: int, max_columns: int) -> list[list[str | int | float]]:
+    if not isinstance(value, list) or len(value) > max_rows:
+        raise ApiError('统计导出行数无效。')
+    for row in value:
+        if not isinstance(row, list) or len(row) > max_columns:
+            raise ApiError('统计导出列数无效。')
+        for cell in row:
+            if isinstance(cell, str) and len(cell) <= 32767 and ILLEGAL_CHARACTERS_RE.search(cell) is None:
+                continue
+            if type(cell) in (int, float) and -1e15 <= cell <= 1e15:
+                continue
+            raise ApiError('统计导出单元格内容无效。')
+    return value
+
+
+@bp.post('/coverage.xlsx')
+def export_coverage() -> Response:
+    actor(admin=True)
+    request.max_content_length = 16 * 1024 * 1024
+    value = payload()
+    overview = coverage_rows(value.get('overview'), 24, 2)
+    results = coverage_rows(value.get('rows'), 1048576, 4)
+    details = coverage_rows(value.get('details'), 1048576, 4)
+    if not overview or not results:
+        raise ApiError('缺少统计导出数据。')
+    book = Workbook(write_only=True)
+    text_style = Alignment(vertical='center', wrap_text=True)
+    for title, rows, widths in (
+        ('统计概览', overview, (20, 100)),
+        ('统计结果', results, (44, 39, 32, 15)),
+        ('展开明细', details, (44, 42, 36, 16)),
+    ):
+        if not rows:
+            continue
+        sheet = book.create_sheet(title)
+        for column, width in zip('ABCD', widths):
+            sheet.column_dimensions[column].width = width
+        if rows is not overview:
+            sheet.freeze_panes = 'A2'
+        for row_number, row in enumerate(rows):
+            cells = []
+            for index, cell_value in enumerate(row):
+                cell = WriteOnlyCell(sheet, value=cell_value)
+                if isinstance(cell_value, str):
+                    cell.data_type = 's'
+                    cell.alignment = text_style
+                elif rows is results and index < len(results[0]) and results[0][index] == '覆盖率':
+                    cell.number_format = '0.0%'
+                if row_number == 0:
+                    cell.fill = HEADER_FILL
+                    cell.font = HEADER_FONT
+                cells.append(cell)
+            sheet.append(cells)
+    return download(book, '渠道打卡-覆盖统计.xlsx')
+
+
+@bp.post('/coverage-images.zip')
+def export_coverage_images() -> Response:
+    actor(admin=True)
+    pages = request.files.getlist('pages')
+    if len(pages) < 2:
+        raise ApiError('缺少统计图片。')
+    for page in pages:
+        if page.stream.read(8) != b'\x89PNG\r\n\x1a\n':
+            raise ApiError('统计图片格式无效。')
+        page.stream.seek(0)
+    stream = BytesIO()
+    with ZipFile(stream, 'w') as archive:
+        for index, page in enumerate(pages, 1):
+            with archive.open(f'{index:03}.png', 'w') as image:
+                while chunk := page.stream.read(65536):
+                    image.write(chunk)
+    stream.seek(0)
+    return send_file(stream, mimetype='application/zip', as_attachment=True, download_name='渠道打卡-覆盖统计图片.zip')
+
+
+def download(book: Any, filename: str) -> Response:
     stream = BytesIO()
     book.save(stream)
     book.close()
     stream.seek(0)
-    return send_file(stream, mimetype=XLSX_TYPE, as_attachment=True, download_name='渠道打卡-任务导入模板.xlsx')
+    return send_file(stream, mimetype=XLSX_TYPE, as_attachment=True, download_name=filename)
 
 
 def cell_text(cell: Any) -> str:

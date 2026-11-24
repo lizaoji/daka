@@ -1,11 +1,12 @@
 import {
-  branchCols,
-  channelCols,
+  coverageExport,
   coverageForTask,
-  coveragePng,
+  coverageImages,
+  coverageSheets,
   matches,
   percent,
   reportStatus,
+  reportViews,
 } from './coverage.mjs';
 
 ('use strict');
@@ -72,19 +73,23 @@ let session = null,
   toastTime;
 let tab = 'people';
 const filters = { q: '', status: '', activity: '' };
-const report = {
-  taskId: null,
-  view: 'branch',
+const reportFilters = () => ({
   q: '',
   status: '',
   channel: '',
+  district: '',
   min: '',
   max: '',
-  from: '',
-  to: '',
   order: 'name',
   dir: 1,
   expanded: new Set(),
+});
+const report = {
+  taskId: null,
+  view: 'branch',
+  from: '',
+  to: '',
+  ...reportFilters(),
 };
 const navButton = (where, label, cls = '') =>
   `<button class="btn ${cls}" type="button" data-go="${where}">${label}</button>`;
@@ -121,7 +126,7 @@ async function api(path, method = 'GET', data) {
   } catch {
     throw new Error('连接失败，请检查网络后重试。');
   }
-  if (response.ok && (path === '/template' || path === '/photos/preview'))
+  if (response.ok && (path === '/template' || /\.(xlsx|zip)$/.test(path) || path === '/photos/preview'))
     return response.blob();
   const result = await response.json().catch(() => null);
   if (!response.ok || !result) {
@@ -170,16 +175,9 @@ function clearSession() {
   Object.assign(report, {
     taskId: null,
     view: 'branch',
-    q: '',
-    status: '',
-    channel: '',
-    min: '',
-    max: '',
     from: '',
     to: '',
-    order: 'name',
-    dir: 1,
-    expanded: new Set(),
+    ...reportFilters(),
   });
   go('login', 'replace');
 }
@@ -210,8 +208,8 @@ function lockControls(element) {
 }
 const search = (id, placeholder, value = '') =>
   `<div class="search">${icon('search')}<input class="input" type="search" id="${id}" aria-label="${placeholder}" placeholder="${placeholder}" value="${safe(value)}" autocomplete="off"></div>`;
-const select = (id, label, list, value) =>
-  `<label class="field"><span class="control-label">${label}</span><select id="${id}">${list.map(([key, name]) => `<option value="${safe(key)}" ${String(key) === String(value) ? 'selected' : ''}>${safe(name)}</option>`).join('')}</select></label>`;
+const select = (id, label, list, value, required = false) =>
+  `<label class="field"><span class="control-label">${label}</span><select id="${id}"${required ? ' required' : ''}>${list.map(([key, name]) => `<option value="${safe(key)}" ${String(key) === String(value) ? 'selected' : ''}>${safe(name)}</option>`).join('')}</select></label>`;
 const optsStatus = [
   ['', '全部'],
   ['done', '已打卡'],
@@ -228,7 +226,8 @@ const pageHead = (title, description, backPage = 'home', aside = '') =>
 const brand = () =>
   `<a class="brand" href="#" data-go="${session ? 'home' : 'login'}"><span class="brand-mark">${icon('stamp')}</span><strong>渠道打卡</strong></a>`;
 function accountMenu() {
-  return `<details class="account-menu" id="account-menu"><summary><span>${safe(session.channel || '未绑定渠道')}</span><span class="account-separator" aria-hidden="true"></span><span>${safe(session.name)}</span>${icon('chevron')}</summary><div class="account-dropdown"><button type="button" data-action="change-password">修改密码</button><button type="button" data-action="logout">退出登录</button></div></details>`;
+  const label = session.role === 'admin' ? '分行管理员' : session.channel;
+  return `<details class="account-menu" id="account-menu"><summary><span>${safe(label)}</span><span class="account-separator" aria-hidden="true"></span><span>${safe(session.name)}</span>${icon('chevron')}</summary><div class="account-dropdown"><button type="button" data-action="change-password">修改密码</button><button type="button" data-action="logout">退出登录</button></div></details>`;
 }
 function message(text) {
   clearTimeout(toastTime);
@@ -396,10 +395,11 @@ window.addEventListener('popstate', () => {
   if (!restorePage(historyEntry())) go(session ? 'home' : 'login', 'replace');
 });
 function renderLogin() {
-  return `<section class="login"><div class="login-cover"><div><h1>支行培训</h1><p>提交培训记录，查看任务覆盖进度。</p></div><div class="cover-stamp" aria-hidden="true">${icon('stamp')}</div></div><form class="login-form" id="login-form"><div><h2>账号登录</h2><p class="muted small">使用管理端开通的账号</p></div><label class="field">账号<input name="phone" placeholder="请输入手机号" type="tel" inputmode="numeric" autocomplete="username" required></label><label class="field">密码<input name="password" placeholder="请输入密码" type="password" autocomplete="current-password" required></label><div class="error" id="login-error" role="alert"></div><button class="btn primary full" type="submit">登录</button></form></section>`;
+  return `<section class="login"><form class="login-form" id="login-form"><div><h1>账号登录</h1><p class="muted small">使用管理端开通的账号</p></div><label class="field">账号<input name="phone" placeholder="请输入账号" type="text" autocapitalize="none" spellcheck="false" autocomplete="username" required></label><label class="field">密码<input name="password" placeholder="请输入密码" type="password" autocomplete="current-password" required></label><div class="error" id="login-error" role="alert"></div><button class="btn primary full" type="submit">登录</button></form></section>`;
 }
 function renderHome() {
-  const task = tasks.find((t) => taskStatus(t) === 'active' && owned(t).length);
+  const admin = session.role === 'admin';
+  const task = admin ? null : tasks.find((t) => taskStatus(t) === 'active' && owned(t).length);
   const items = task ? owned(task) : [];
   const done = items.filter((item) => item.record).length;
   const progress = percent(done, items.length);
@@ -407,7 +407,7 @@ function renderHome() {
     <img class="hero-image" src="/daka/assets/home-calendar.webp" width="1774" height="887" alt="" fetchpriority="high">
     <div class="hero-copy">
       ${task ? '<p class="hero-context">当前任务</p>' : ''}
-      <h1 class="hero-title">${safe(task?.title || '暂无有效打卡任务')}</h1>
+      <h1 class="hero-title">${safe(task?.title || (admin ? '您是管理员，暂无支行覆盖任务' : '暂无支行服务任务'))}</h1>
       ${task ? `<p class="hero-period">${icon('cal')}<span>${period(task)}</span></p>` : ''}
     </div>
   </section>`;
@@ -425,15 +425,15 @@ function renderHome() {
         <div class="progress" role="progressbar" aria-label="支行打卡进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}"><i style="width:${progress}%"></i></div>
       </section>`
     : '';
-  const actions = [
-    ['start', 'camera', '马上打卡', '选择支行并上传培训照片'],
-    ['tasks', 'list', '打卡任务', '查看负责支行和完成状态'],
-  ];
-  if (session.role === 'admin')
-    actions.push(
-      ['stats', 'chart', '打卡统计', '按支行或渠道看覆盖率'],
+  const actions = admin
+    ? [
+      ['stats', 'chart', '打卡统计', '查看渠道服务覆盖进度'],
       ['manage', 'sliders', '管理配置', '管理人员和安排任务'],
-    );
+    ]
+    : [
+      ['start', 'camera', '马上打卡', '选择支行并上传培训照片'],
+      ['tasks', 'list', '打卡任务', '查看负责支行和完成状态'],
+    ];
   const actionsHtml = `<div class="home-grid">${actions.map(([where, glyph, label, description]) => `<button type="button" data-go="${where}" class="action ${where === 'start' ? 'highlight' : ''}"><span class="action-icon">${icon(glyph)}</span><span class="action-label"><strong>${label}</strong><small>${description}</small></span>${icon('right')}</button>`).join('')}</div>`;
   return `<div class="home-list">${hero}${summary}${actionsHtml}</div>`;
 }
@@ -594,11 +594,13 @@ function renderSuccess() {
   return `<section class="panel success"><div class="success-icon">${icon('check')}</div><h1>打卡成功</h1><p class="muted">${safe(detail.task.title)} · ${safe(branchName(detail.a.code))}</p><div class="row"><button class="btn primary" type="button" data-return="tasks">返回打卡任务</button>${navButton('detail', '查看本次记录')}</div></section>`;
 }
 function reportTag(item) {
-  return `<span class="tag ${item.checked ? 'ok' : 'wait'}">${reportStatus(item, report)}</span>`;
+  return `<span class="tag ${item.checked ? 'ok' : 'wait'}">${reportStatus(item)}</span>`;
+}
+function selectReportTask(task) {
+  Object.assign(report, reportFilters(), { taskId: task.id, from: task.start, to: task.end });
 }
 function reportData() {
-  const task = taskFor(report.taskId) || tasks[0];
-  return coverageForTask(task, report, branchName);
+  return coverageForTask(taskFor(report.taskId), report, branchByCode);
 }
 
 function dateField(id, label, value) {
@@ -608,87 +610,89 @@ function numberField(id, label, value) {
   return `<label class="field"><span class="control-label">${label}</span><input type="number" id="${id}" min="0" max="100" step="0.1" inputmode="decimal" placeholder="${id === 'rate-min' ? '0' : '100'}" value="${safe(value)}"></label>`;
 }
 function renderStats() {
+  const description = '按任务查看渠道服务覆盖进度';
   if (!tasks.length)
-    return (
-      pageHead('打卡统计', '') +
-      '<section class="panel empty">暂无打卡任务</section>'
-    );
-  const data = reportData();
-  const branchView = report.view === 'branch';
-  return `${pageHead('打卡统计', '按任务查看培训覆盖进度。', 'home', `<button type="button" class="btn" data-action="export">${icon('down')}导出图片</button>`)}
+    return pageHead('打卡统计', description) + '<section class="panel empty">暂无打卡任务</section>';
+  if (!taskFor(report.taskId)) selectReportTask(tasks[0]);
+
+  const { task, channels, districts } = reportData();
+  const { view } = report;
+  const branchView = view === 'branch';
+  const tabs = Object.entries(reportViews).map(([key, { label }]) =>
+    `<button type="button" data-report="${key}" aria-pressed="${view === key}">${label}视图</button>`
+  ).join('');
+  const channelFilter = select('report-channel', branchView ? '归属渠道' : '渠道',
+    [['', '全部渠道'], ...channels.map((name) => [name, name])], report.channel);
+  const districtFilter = select('report-district', branchView ? '所属综支' : '综支',
+    [['', '全部综支'], ...districts.map((name) => [name, name])], report.district);
+  const exportButtons = `<div class="row report-exports">
+    <button type="button" class="btn" data-action="export-image">${icon('down')}导出图片</button>
+    <button type="button" class="btn" data-action="export-excel">${icon('down')}导出 Excel</button>
+    </div>`;
+  return `${pageHead('打卡统计', description, 'home', exportButtons)}
     <section class="panel stat-panel"><div class="section-head row between"><div class="task-choice">${select(
-      'report-task',
-      '统计任务',
-      tasks.map((t) => [t.id, t.title]),
-      data.task.id,
-    )}</div><div class="tabs" aria-label="统计视图"><button type="button" data-report="branch" aria-pressed="${branchView}">支行视图</button><button type="button" data-report="channel" aria-pressed="${!branchView}">渠道视图</button></div></div>
+      'report-task', '统计任务', tasks.map((t) => [t.id, t.title]), task.id,
+    )}</div><div class="tabs" aria-label="统计视图">${tabs}</div></div>
     <div class="range-controls">${dateField('report-from', '打卡起始日期', report.from)}${dateField('report-to', '打卡结束日期', report.to)}<button type="button" class="btn ghost" data-action="clear-dates">清除日期</button></div>
     <div class="error" id="report-error" role="alert"></div><div id="metrics"></div>
-    <div class="controls">${search('report-search', branchView ? '搜索支行或渠道' : '搜索渠道或支行', report.q)}
-    ${branchView ? select('report-status', '打卡状态', optsStatus, report.status) : select('report-channel', '渠道', [['', '全部渠道'], ...data.groups.map((c) => [c, c])], report.channel) + numberField('rate-min', '覆盖率下限 %', report.min) + numberField('rate-max', '覆盖率上限 %', report.max)}</div><div id="report-table"></div></section>`;
+    <div class="controls">${search('report-search', reportViews[view].search, report.q)}
+    ${branchView
+      ? select('report-status', '打卡状态', [['', '全部'], ['done', '已覆盖'], ['open', '未覆盖']], report.status) + districtFilter + channelFilter
+      : (view === 'channel' ? channelFilter : districtFilter) + numberField('rate-min', '覆盖率下限 %', report.min) + numberField('rate-max', '覆盖率上限 %', report.max)
+    }</div><div id="report-table"></div></section>`;
 }
 function headCell([key, label]) {
   const selected = report.order === key;
   return `<th scope="col"${selected ? ` aria-sort="${report.dir === 1 ? 'ascending' : 'descending'}"` : ''}><button type="button" data-sort="${key}">${label}<span aria-hidden="true">${selected ? (report.dir === 1 ? '↑' : '↓') : '↕'}</span></button></th>`;
 }
+function reportBranchLink(task, item) {
+  return item.checked
+    ? `<button class="table-link" type="button" data-detail="${task.id}:${safe(encodeURIComponent(item.code))}">${safe(item.name)}</button>`
+    : `<span>${safe(item.name)}</span>`;
+}
 function updateStats() {
-  const { task, total, done, rate, rows } = reportData();
-  const branchView = report.view === 'branch';
-  const invalidDate = report.from && report.to && report.from > report.to;
-  const invalidRate =
-    !branchView &&
-    ((report.min !== '' &&
-      (Number(report.min) < 0 || Number(report.min) > 100)) ||
-      (report.max !== '' &&
-        (Number(report.max) < 0 || Number(report.max) > 100)) ||
-      (report.min !== '' &&
-        report.max !== '' &&
-        Number(report.min) > Number(report.max)));
+  const { task, summary, rows } = reportData();
+  const { view, from, to, min, max, expanded } = report;
+  const branchView = view === 'branch';
+  const invalidDate = from && to && from > to;
+  const invalidRate = !branchView && (
+    [min, max].some((value) => value !== '' && (Number(value) < 0 || Number(value) > 100)) ||
+    (min !== '' && max !== '' && Number(min) > Number(max))
+  );
   byId('report-error').textContent = invalidDate
     ? '结束日期需在起始日期当天或之后。'
-    : invalidRate
-      ? '覆盖率范围需在 0%～100% 内，且下限不大于上限。'
-      : '';
-  document.querySelector('[data-action="clear-dates"]').hidden =
-    !report.from && !report.to;
-  document.querySelector('[data-action="export"]').disabled = Boolean(
-    invalidDate || invalidRate,
-  );
-  byId('metrics').innerHTML = invalidDate
-    ? ''
-    : `<div class="metrics">${[
-        ['支行总数', total],
-        ['已打卡支行数', done],
-        ['打卡率', `${rate}%`],
-      ]
-        .map(
-          ([label, value]) =>
-            `<div class="metric"><small>${label}</small><strong>${value}</strong></div>`,
-        )
-        .join(
-          '',
-        )}</div><p class="muted small">总数按整个任务计算，已打卡按所选日期统计。</p>`;
+    : invalidRate ? '覆盖率范围需在 0%～100% 内，且下限不大于上限。' : '';
+  document.querySelector('[data-action="clear-dates"]').hidden = !from && !to;
+  document.querySelectorAll('.report-exports button').forEach((button) => {
+    button.disabled = Boolean(invalidDate || invalidRate);
+  });
+  byId('metrics').innerHTML = invalidDate ? '' :
+    `<div class="metrics${branchView ? '' : ' grouped-metrics'}">
+      ${summary.map((card) => `<div class="metric">${card.map(([label, value]) =>
+        `<div><small>${label}</small><strong>${value}</strong></div>`
+      ).join('')}</div>`).join('')}
+    </div><p class="muted small">总数按整个任务计算，覆盖情况按所选日期统计。</p>`;
   if (invalidDate || invalidRate) {
     byId('report-table').innerHTML = '';
     return;
   }
-  const cols = branchView ? branchCols : channelCols;
+  const { columns, label } = reportViews[view];
   const body = branchView
-    ? rows.map(
-        (item) =>
-          `<tr><td>${item.checked ? `<button class="table-link" type="button" data-detail="${task.id}:${safe(encodeURIComponent(item.code))}">${safe(item.name)}</button>` : `<strong>${safe(item.name)}</strong>`}</td><td>${safe(item.channel)}</td><td>${reportTag(item)}</td></tr>`,
-      )
+    ? rows.map((item) => `<tr>
+        <td>${reportBranchLink(task, item)}</td><td>${safe(item.district || '—')}</td><td>${safe(item.channel)}</td><td>${reportTag(item)}</td>
+      </tr>`)
     : rows.map((group) => {
-        const open = report.expanded.has(group.name);
-        const main = `<tr><td><button class="table-link" type="button" data-expand="${safe(group.name)}" aria-expanded="${open}">${open ? '−' : '+'} ${safe(group.name)}</button></td><td class="mono">${group.total}</td><td class="mono">${group.done}</td><td class="ratenum">${group.rate}%</td></tr>`;
+        const open = expanded.has(group.name);
+        const main = `<tr><td><button class="table-link" type="button" data-expand="${safe(group.name)}" aria-expanded="${open}"><span aria-hidden="true">${open ? '−' : '+'}</span> ${safe(group.name)}</button></td><td class="mono">${group.total}</td><td class="mono">${group.done}</td><td class="ratenum">${group.rate}%</td></tr>`;
         if (!open) return main;
-        return (
-          main +
-          `<tr class="channel-expand"><td colspan="4">${group.items.map((a) => `<div class="expand-line">${a.checked ? `<button class="table-link" type="button" data-detail="${task.id}:${safe(encodeURIComponent(a.code))}">${safe(a.name)}</button>` : `<span>${safe(a.name)}</span>`}${reportTag(a)}</div>`).join('')}</td></tr>`
-        );
+        const lines = group.items.map((item) => `<div class="expand-line">
+          <span>${view === 'channel' ? `<small class="muted">${safe(item.district || '—')}</small> · ` : ''}${reportBranchLink(task, item)}</span>
+          ${reportTag(item)}
+        </div>`).join('');
+        return main + `<tr class="group-expand"><td colspan="${columns.length}">${lines}</td></tr>`;
       });
   byId('report-table').innerHTML =
-    `<div class="table-scroll"><table><thead><tr>${cols.map(headCell).join('')}</tr></thead><tbody>${body.join('') || `<tr><td colspan="${cols.length}" class="empty">没有符合筛选条件的记录</td></tr>`}</tbody></table></div><p class="small muted table-count">${branchView ? '支行' : '渠道'} · 共 ${rows.length} 条</p>`;
+    `<div class="table-scroll"><table class="coverage-table"><thead><tr>${columns.map(headCell).join('')}</tr></thead><tbody>${body.join('') || `<tr><td colspan="${columns.length}" class="empty">没有符合筛选条件的记录</td></tr>`}</tbody></table></div><p class="small muted table-count">${label} · 共 ${rows.length} 条</p>`;
 }
 function saveDownload(url, name) {
   const link = document.createElement('a');
@@ -698,18 +702,33 @@ function saveDownload(url, name) {
   link.click();
   link.remove();
 }
-async function exportReport() {
-  const data = reportData();
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  saveDownload(url, name);
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+async function exportReport(format) {
   const epoch = identityEpoch;
-  const view = report.view === 'branch' ? '支行' : '渠道';
+  const snapshot = coverageExport(reportData(), report, timestamp(serverClock()));
   try {
-    const blob = await coveragePng(data, report, timestamp(serverClock()));
+    let blob;
+    let extension = format;
+    if (format === 'png') {
+      const images = await coverageImages(snapshot);
+      if (epoch !== identityEpoch) return;
+      blob = images[0];
+      if (images.length > 1) {
+        const data = new FormData();
+        for (const image of images) data.append('pages', image, 'page.png');
+        blob = await api('/coverage-images.zip', 'POST', data);
+        extension = 'zip';
+      }
+    } else {
+      blob = await api('/coverage.xlsx', 'POST', coverageSheets(snapshot));
+    }
     if (epoch !== identityEpoch) return;
-    if (!blob) throw new Error('图片导出失败。');
-    const url = URL.createObjectURL(blob);
-    saveDownload(url, `渠道打卡-${data.task.title}-${view}-${today()}.png`);
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
-    message('已导出统计图片');
+    downloadBlob(blob, `渠道打卡-${snapshot.title}-${snapshot.viewLabel}-${today()}.${extension}`);
+    message(format === 'png' ? '已导出统计图片' : '已导出统计 Excel');
   } catch (error) {
     failure(error, null, epoch);
   }
@@ -726,10 +745,10 @@ function accountRow(person, protectedAdminId) {
       <div class="row">
         <strong>${safe(person.name)}</strong>
         <span class="tag ${person.active ? 'ok' : ''}">${person.active ? '启用' : '已停用'}</span>
-        ${person.role === 'admin' ? '<span class="small muted">管理员</span>' : ''}
+        ${person.role === 'admin' ? '<span class="small muted">分行管理员</span>' : ''}
         ${current ? '<span class="small muted">当前登录</span>' : ''}
       </div>
-      <p class="small muted">${safe(person.channel || '未绑定渠道')} · ${safe(person.phone)}</p>
+      <p class="small muted">${person.channel ? `${safe(person.channel)} · ` : ''}${safe(person.phone)}</p>
       ${protectedAdmin ? '<p id="last-admin-help" class="small muted">至少保留一名启用的管理员。</p>' : ''}
     </div>
     <div class="row">
@@ -765,7 +784,19 @@ function startPerson(id, mode = 'push') {
 }
 function renderPersonEdit() {
   const p = editPerson;
-  return `${pageHead(p.id ? '编辑账号' : '创建账号', '', 'manage')}<form class="panel stack" id="person-form"><div class="two"><label class="field">姓名 <input name="name" value="${safe(p.name)}" maxlength="30" required></label>${select('person-channel', '渠道', [['', p.role === 'admin' ? '未绑定渠道' : '请选择渠道'], ...channels.map((c) => [c, c])], p.channel)}</div><div class="two"><label class="field">账号（手机号）<input name="phone" type="tel" inputmode="numeric" pattern="1[0-9]{10}" value="${safe(p.phone)}" title="请输入 11 位手机号" required></label><label class="field">${p.id ? '重置密码' : '初始密码'}<input name="password" ${p.id ? 'placeholder="留空保持现有密码"' : 'required value="123456"'} type="text" minlength="6" autocomplete="off"></label></div><div class="error" id="person-error" role="alert"></div><div class="submit-row"><button class="btn primary" type="submit">${p.id ? '保存修改' : '创建账号'}</button></div></form>`;
+  const role = p.id
+    ? `<div class="field"><span class="control-label">角色</span><strong>${p.role === 'admin' ? '分行管理员' : '渠道人员'}</strong></div>`
+    : select('person-role', '角色', [['channel', '渠道人员'], ['admin', '分行管理员']], p.role, true);
+  return `${pageHead(p.id ? '编辑账号' : '创建账号', '', 'manage')}
+    <form class="panel stack" id="person-form">
+      <div class="two"><label class="field">姓名<input name="name" value="${safe(p.name)}" maxlength="30" required></label>${role}</div>
+      <div id="person-channel-field"${p.role === 'admin' ? ' hidden' : ''}>
+        ${p.role === 'admin' ? '' : select('person-channel', '渠道', [['', '请选择渠道'], ...channels.map((c) => [c, c])], p.channel, true)}
+      </div>
+      <div class="two"><label class="field">账号<input name="phone" type="text" autocapitalize="none" spellcheck="false" maxlength="30" pattern="[a-z]+|1[0-9]{10}" value="${safe(p.phone)}" title="请输入小写字母账号或 11 位手机号" required></label>
+      <label class="field">${p.id ? '重置密码' : '初始密码'}<input name="password" ${p.id ? 'placeholder="留空保持现有密码"' : 'required value="123456"'} type="text" minlength="6" autocomplete="off"></label></div>
+      <div class="error" id="person-error" role="alert"></div><div class="submit-row"><button class="btn primary" type="submit">${p.id ? '保存修改' : '创建账号'}</button></div>
+    </form>`;
 }
 function startTaskEdit(id, mode = 'push') {
   const t = taskFor(id);
@@ -787,9 +818,14 @@ function startTaskEdit(id, mode = 'push') {
   go('taskEdit', mode);
 }
 function assignmentRow(a, index) {
+  const name = branchByCode.get(a.code)?.name;
   if (a.record)
-    return `<div class="assignment-grid"><strong>${safe(branchName(a.code))} <small class="muted">${safe(a.code)}</small></strong><span>${safe(a.channel)}</span>${statusTag(true)}</div>`;
-  return `<div class="assignment-grid"><input class="input" list="branch-catalog" aria-label="支行编号 ${index + 1}" placeholder="支行编号" value="${safe(a.code)}" data-field="code" data-index="${index}"><select class="input" aria-label="负责渠道 ${index + 1}" data-field="channel" data-index="${index}"><option value="">选择渠道</option>${channels.map((c) => `<option ${a.channel === c ? 'selected' : ''}>${safe(c)}</option>`).join('')}</select><button class="btn square danger" type="button" aria-label="移除分配 ${index + 1}" data-remove-assignment="${index}">${icon('close')}</button></div>`;
+    return `<div class="assignment-grid"><strong>${safe(name)}</strong><span class="mono">${safe(a.code)}</span><span>${safe(a.channel)}</span>${statusTag(true)}</div>`;
+  return `<div class="assignment-grid">
+    <strong data-branch-name>${safe(name || '—')}</strong>
+    <input class="input" list="branch-catalog" aria-label="支行编号 ${index + 1}" placeholder="支行编号" value="${safe(a.code)}" data-field="code" data-index="${index}">
+    <select class="input" aria-label="负责渠道 ${index + 1}" data-field="channel" data-index="${index}"><option value="">选择渠道</option>${channels.map((c) => `<option ${a.channel === c ? 'selected' : ''}>${safe(c)}</option>`).join('')}</select>
+    <button class="btn square danger" type="button" aria-label="移除分配 ${index + 1}" data-remove-assignment="${index}">${icon('close')}</button></div>`;
 }
 function assignmentRows() {
   const { assignments, query } = editTask;
@@ -813,8 +849,10 @@ function renderTaskEdit() {
   const t = editTask;
   return `${pageHead(t.id ? '查看并修改任务' : '创建任务', '', 'manage')}<form class="panel stack" id="task-form"><label class="field">任务名称<input id="task-title" required maxlength="60" value="${safe(t.title)}" placeholder="例如：四季度支行培训"></label><div class="two">${dateField('task-start', '开始日期', t.start)}${dateField('task-end', '截止日期', t.end)}</div>
     <div><div class="section-head"><div><h3>渠道与负责支行 <small class="muted" id="assignment-count">${t.assignments.length} 家</small></h3><p class="small muted">已打卡分配锁定。截止日期当天仍可打卡。</p></div><button class="btn" type="button" data-action="add-assignment">${icon('plus')}添加支行</button></div>
-    <div class="row"><label class="btn file-label">${icon('down')}导入 Excel<input class="visually-hidden" id="import-file" type="file" accept=".xlsx" aria-label="导入 Excel"></label><button class="btn ghost" type="button" data-action="template">下载导入模板</button></div><p class="small muted import-info">首个工作表须包含「渠道」「支行编号」。按编号新增或更新分配。</p><p class="small muted" id="import-info" aria-live="polite">${safe(t.importInfo)}</p></div>
+    <div class="row"><label class="btn file-label">${icon('down')}导入 Excel<input class="visually-hidden" id="import-file" type="file" accept=".xlsx" aria-label="导入 Excel"></label><button class="btn ghost" type="button" data-action="template">下载导入模板</button>
+    ${t.id ? '<button class="btn ghost" type="button" data-action="assignments">导出已保存分配</button>' : ''}</div><p class="small muted import-info">首个工作表须包含「渠道」「支行编号」。按编号新增或更新分配。</p><p class="small muted" id="import-info" aria-live="polite">${safe(t.importInfo)}</p></div>
     ${search('assignment-search', '搜索已分配的支行或渠道', t.query)}<datalist id="branch-catalog">${branches.map((b) => `<option value="${safe(b.code)}" label="${safe(b.name)}">${safe(b.name)}</option>`).join('')}</datalist>
+    <div class="assignment-grid assignment-head"><span>支行名称</span><span>支行编号</span><span>归属渠道</span></div>
     <div id="assignment-rows">${assignmentRows()}</div><div class="error" id="task-error" role="alert"></div><div class="submit-row"><button class="btn primary" type="submit" id="save-task">${t.id ? '保存任务' : '创建任务'}</button></div></form>`;
 }
 function updateAssignmentRows() {
@@ -909,11 +947,23 @@ document.addEventListener('input', (event) => {
     editTask.query = el.value;
     updateAssignmentRows();
   }
-  if (el.dataset.field)
+  if (el.dataset.field) {
     editTask.assignments[Number(el.dataset.index)][el.dataset.field] = el.value;
+    if (el.dataset.field === 'code')
+      el.closest('.assignment-grid').querySelector('[data-branch-name]').textContent =
+        branchByCode.get(el.value)?.name || '—';
+  }
 });
 document.addEventListener('change', (event) => {
   const el = event.target;
+  if (el.id === 'person-role') {
+    const admin = el.value === 'admin';
+    byId('person-channel-field').hidden = admin;
+    byId('person-channel').disabled = admin;
+    const password = el.form.elements.password;
+    if (admin && password.value === '123456') password.value = '';
+    if (!admin && !password.value) password.value = '123456';
+  }
   const key = { 'task-status': 'status', 'task-activity': 'activity' }[el.id];
   if (key) {
     filters[key] = el.value;
@@ -922,6 +972,7 @@ document.addEventListener('change', (event) => {
   const statKey = {
     'report-status': 'status',
     'report-channel': 'channel',
+    'report-district': 'district',
     'report-from': 'from',
     'report-to': 'to',
   }[el.id];
@@ -930,17 +981,7 @@ document.addEventListener('change', (event) => {
     updateStats();
   }
   if (el.id === 'report-task') {
-    Object.assign(report, {
-      taskId: Number(el.value),
-      q: '',
-      status: '',
-      channel: '',
-      min: '',
-      max: '',
-      from: '',
-      to: '',
-      expanded: new Set(),
-    });
+    selectReportTask(taskFor(el.value));
     render();
   }
   if (el.id === 'checkin-task') {
@@ -1086,7 +1127,12 @@ const toolbarActions = {
     report.from = report.to = '';
     render();
   },
-  export: exportReport,
+  'export-image'() {
+    return exportReport('png');
+  },
+  'export-excel'() {
+    return exportReport('xlsx');
+  },
   'add-assignment'() {
     editTask.assignments.push({ code: '', channel: '', record: null });
     updateAssignmentRows();
@@ -1096,21 +1142,26 @@ const toolbarActions = {
       ?.focus();
   },
   async template(button) {
-    const epoch = identityEpoch;
-    button.disabled = true;
-    try {
-      const template = await api('/template');
-      if (epoch !== identityEpoch) return;
-      const url = URL.createObjectURL(template);
-      saveDownload(url, '渠道打卡-任务导入模板.xlsx');
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
-    } catch (error) {
-      failure(error, byId('task-error'), epoch);
-    } finally {
-      button.disabled = false;
-    }
+    await downloadAssignments(button, '/template', '渠道打卡-任务导入模板.xlsx');
+  },
+  async assignments(button) {
+    const { id, title } = taskFor(editTask.id);
+    await downloadAssignments(button, `/tasks/${id}/assignments.xlsx`, `渠道打卡-${title}-任务分配.xlsx`);
   },
 };
+
+async function downloadAssignments(button, path, name) {
+  const epoch = identityEpoch;
+  button.disabled = true;
+  try {
+    const book = await api(path);
+    if (epoch === identityEpoch) downloadBlob(book, name);
+  } catch (error) {
+    failure(error, byId('task-error'), epoch);
+  } finally {
+    button.disabled = false;
+  }
+}
 
 function assignmentDetail(id, code, back) {
   const task = taskFor(id);
@@ -1171,10 +1222,10 @@ document.addEventListener('click', (event) => {
     byId('photo-large').src = detail.a.record.photos[Number(data.photo)];
     byId('photo-dialog').showModal();
   } else if (data.report) {
-    report.view = data.report;
-    report.order = 'name';
-    report.dir = 1;
-    render();
+    if (report.view !== data.report) {
+      Object.assign(report, reportFilters(), { view: data.report });
+      render();
+    }
   } else if (data.sort) {
     report.dir = report.order === data.sort ? -report.dir : 1;
     report.order = data.sort;
@@ -1289,7 +1340,9 @@ const submissions = {
   async 'person-form'(element, epoch) {
     const id = editPerson.id;
     const values = Object.fromEntries(new FormData(element));
-    values.channel = byId('person-channel').value;
+    const role = id ? editPerson.role : byId('person-role').value;
+    if (!id) values.role = role;
+    if (role === 'channel') values.channel = byId('person-channel').value;
     await api(
       id ? `/accounts/${id}` : '/accounts',
       id ? 'PATCH' : 'POST',

@@ -4,6 +4,8 @@ from io import BytesIO
 
 from PIL import Image
 
+from channel_checkin import create_app
+from channel_checkin.storage import transaction
 from conftest import api, login
 from test_tasks import add_staff, add_task
 
@@ -89,3 +91,48 @@ def test_heic_album_upload_is_returned_as_a_viewable_photo(app):
     response = staff.get(state(staff)['tasks'][0]['assignments'][0]['record']['photos'][0])
     with Image.open(BytesIO(response.data)) as result:
         assert result.format == 'JPEG' and result.size == (52, 36)
+
+
+def test_restart_updates_private_branch_names_and_unbinds_admins_without_changing_records(app):
+    private = {
+        '300704': '福田', '300818': '南山', '300705': '蛇口', '300843': '宝安', '300880': '深湾壹号',
+        '300858': '华侨城', '300859': '卓越', '300079': '深湾', '300080': '香蜜湖',
+    }
+    app.config['CATALOG']['channels'].append('嘉实基金')
+    app.config['CATALOG']['branches'].extend(
+        {'code': code, 'name': name, 'district': '私行中心'} for code, name in private.items()
+    )
+    config = dict(app.config)
+    app = create_app(config)
+    first, second = app.test_client(), app.test_client()
+    first_account = login(first).get_json()['user']
+    second_account = api(first, 'POST', '/accounts', json={
+        'phone': '13900000001', 'name': '方梓玫', 'role': 'admin', 'password': 'OtherAdminTest1',
+    }).get_json()['account']
+    task = add_task(first, assignments=[{'code': code, 'channel': '嘉实基金'} for code in private])
+    with app.app_context(), transaction() as connection:
+        connection.execute("UPDATE account SET name='李造极' WHERE id=?", (first_account['id'],))
+        connection.execute("UPDATE account SET channel='嘉实基金' WHERE role='admin'")
+        connection.executemany('UPDATE branch SET name=? WHERE code=?',
+                               [(name, code) for code, name in private.items()])
+        checkin = connection.execute('''INSERT INTO checkin(task_id,branch_code,checked_at,person_id,
+            person,channel,note,photo_count) VALUES(?,?,?,?,?,?,?,?) RETURNING id''',
+            (task['id'], '300704', '2026-11-24T04:00:00+00:00', first_account['id'],
+             '李造极', '嘉实基金', '历史记录', 1)).fetchone()
+        connection.execute('INSERT INTO photo VALUES(?,1,?)', (checkin['id'], b'original'))
+    assert submit(first, task, code='300818').status_code == 403
+    before = next(row['record'] for row in state(first)['tasks'][0]['assignments'] if row['code'] == '300704')
+
+    for catalog in (None, config['CATALOG'], None):
+        restarted = create_app({**config, 'CATALOG': catalog})
+        first, second = restarted.test_client(), restarted.test_client()
+        assert login(first).get_json()['user'] == {**first_account, 'name': '李造极'}
+        assert login(second, '13900000001', 'OtherAdminTest1').get_json()['user'] == second_account
+        for client in (first, second):
+            data = state(client)
+            branches = {b['code']: b['name'] for b in data['branches'] if b['district'] == '私行中心'}
+            assert branches == {code: name + '私行' for code, name in private.items()}
+            assignments = {row['code']: row for row in data['tasks'][0]['assignments']}
+            assert {code: row['channel'] for code, row in assignments.items()} == dict.fromkeys(private, '嘉实基金')
+            assert assignments['300704']['record'] == before
+            assert client.get(before['photos'][0]).data == b'original'

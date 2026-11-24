@@ -166,6 +166,9 @@ def initialize() -> None:
     with transaction() as connection:
         if catalog is not None:
             seed_catalog(connection, catalog)
+        connection.execute("""UPDATE branch SET name=rtrim(name) || '私行'
+            WHERE district='私行中心' AND substr(rtrim(name), -2) <> '私行'""")
+        connection.execute("UPDATE account SET channel=NULL WHERE role='admin' AND channel IS NOT NULL")
         if connection.execute("SELECT 1 FROM account WHERE role='admin' AND deleted=0").fetchone() is None:
             connection.execute(
                 "INSERT INTO account(phone,name,password_hash,role) VALUES(?,?,?,'admin')",
@@ -183,7 +186,7 @@ def seed_catalog(connection: sqlite3.Connection, catalog: Any) -> None:
         if not isinstance(branch, dict):
             raise ApiError('支行名录须包含编号与名称。')
         branches.append((text(branch.get('code'), '支行编号', 40), text(branch.get('name'), '支行名称', 100),
-                         text(branch.get('district', ''), '分区', 100, optional=True)))
+                         text(branch.get('district', ''), '所属综支', 100, optional=True)))
     if not channels or not branches or len(set(channels)) != len(channels) or len({row[0] for row in branches}) != len(branches):
         raise ApiError('渠道及支行名录须非空，渠道名称和支行编号各自唯一。')
     connection.executemany('INSERT OR IGNORE INTO channel(name) VALUES(?)', [(name,) for name in channels])

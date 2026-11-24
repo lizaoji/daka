@@ -9,7 +9,7 @@ from PIL import Image, ImageOps
 from pillow_heif import register_heif_opener
 from werkzeug.datastructures import FileStorage
 
-from .auth import actor
+from .auth import actor, checkin_actor
 from .storage import ApiError, SHANGHAI, db, now, text, transaction
 from .tasks import task_status, task_views
 
@@ -52,8 +52,7 @@ def confirm_checkin(connection: sqlite3.Connection, user: sqlite3.Row, task_id: 
 
 @bp.post('/photos/preview')
 def preview_photo() -> Response:
-    if not actor()['channel']:
-        raise ApiError('当前账号未绑定渠道。', 403)
+    checkin_actor()
     file = request.files.get('photo')
     if file is None:
         raise ApiError('请选择照片。')
@@ -62,7 +61,7 @@ def preview_photo() -> Response:
 
 @bp.post('/tasks/<int:task_id>/checkins')
 def submit_checkin(task_id: int) -> tuple[Response, int]:
-    user = actor()
+    user = checkin_actor()
     code = text(request.form.get('code'), '支行', 40)
     note = text(request.form.get('note', ''), '备注', 500, optional=True)
     confirm_checkin(db(), user, task_id, code, now())
@@ -71,7 +70,7 @@ def submit_checkin(task_id: int) -> tuple[Response, int]:
         raise ApiError('请上传 1～5 张培训照片。')
     photos = [normalized_photo(file, index) for index, file in enumerate(files, 1)]
     with transaction() as connection:
-        user = actor()
+        user = checkin_actor()
         timestamp = now()
         confirm_checkin(connection, user, task_id, code, timestamp)
         checkin_id = connection.execute('''INSERT INTO checkin(task_id,branch_code,checked_at,person_id,
@@ -79,9 +78,8 @@ def submit_checkin(task_id: int) -> tuple[Response, int]:
             (task_id, code, timestamp.isoformat(), user['id'], user['name'], user['channel'], note, len(photos))).fetchone()['id']
         connection.executemany('INSERT INTO photo(checkin_id,position,content) VALUES(?,?,?)',
                                [(checkin_id, position, photo) for position, photo in enumerate(photos, 1)])
-        channel = None if user['role'] == 'admin' else user['channel']
         task = task_views(connection, timestamp.astimezone(SHANGHAI).date().isoformat(),
-                          channel=channel, task_id=task_id)[0]
+                          channel=user['channel'], task_id=task_id)[0]
     return jsonify(task=task), 201
 
 
