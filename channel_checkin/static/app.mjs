@@ -133,6 +133,7 @@ async function api(path, method = 'GET', data) {
 }
 
 let identityEpoch = 0;
+let historySession = null;
 
 async function refresh(epoch = identityEpoch) {
   if (epoch !== identityEpoch) return false;
@@ -158,6 +159,7 @@ async function refresh(epoch = identityEpoch) {
 function clearSession() {
   identityEpoch += 1;
   navigation = null;
+  historySession = null;
   if (passwordDialog.open) passwordDialog.close();
   if (byId('photo-dialog').open) byId('photo-dialog').close();
   session = detail = editPerson = editTask = null;
@@ -179,7 +181,7 @@ function clearSession() {
     dir: 1,
     expanded: new Set(),
   });
-  go('login');
+  go('login', 'replace');
 }
 
 function failure(error, field, epoch = identityEpoch) {
@@ -222,7 +224,7 @@ const backNames = {
   manage: '返回管理配置',
 };
 const pageHead = (title, description, backPage = 'home', aside = '') =>
-  `<div class="page-head"><div><button class="btn ghost back" type="button" data-go="${backPage}">${icon('left')}${backNames[backPage]}</button><h1>${title}</h1>${description ? `<p>${description}</p>` : ''}</div>${aside}</div>`;
+  `<div class="page-head"><div><button class="btn ghost back" type="button" data-return="${backPage}">${icon('left')}${backNames[backPage]}</button><h1>${title}</h1>${description ? `<p>${description}</p>` : ''}</div>${aside}</div>`;
 const brand = () =>
   `<a class="brand" href="#" data-go="${session ? 'home' : 'login'}"><span class="brand-mark">${icon('stamp')}</span><strong>渠道打卡</strong></a>`;
 function accountMenu() {
@@ -262,7 +264,50 @@ function render() {
   if (page === 'stats' && tasks.length) updateStats();
   if (page === 'checkin') updatePhotos();
 }
-function go(next) {
+function historyEntry() {
+  return history.state?.channelCheckin;
+}
+
+function rememberPage(next, mode) {
+  if (mode === 'restore') return;
+  if (next === 'login') {
+    history.replaceState(null, '');
+    return;
+  }
+  const previous = historyEntry();
+  const sameSession = previous?.scope === historySession;
+  const replace =
+    mode === 'replace' || !sameSession || previous.route.page === next;
+  const route = { page: next };
+  if (next === 'manage') route.tab = tab;
+  if (next === 'personEdit') route.id = editPerson.id;
+  if (next === 'taskEdit') route.id = editTask.id;
+  if (next === 'checkin')
+    Object.assign(route, { id: form.taskId, code: form.code, back: form.back });
+  if (next === 'detail' || next === 'success') {
+    Object.assign(route, {
+      id: detail.task.id,
+      code: detail.a.code,
+      back: detail.back,
+    });
+  }
+  const entry = {
+    scope: historySession,
+    owner: session.id,
+    route,
+    parent: sameSession
+      ? replace
+        ? previous.parent
+        : previous.route.page
+      : null,
+  };
+  history[replace ? 'replaceState' : 'pushState'](
+    { channelCheckin: entry },
+    '',
+  );
+}
+
+function go(next, mode = 'push') {
   if (!session && next !== 'login') return;
   if (
     ['stats', 'manage', 'taskEdit', 'personEdit'].includes(next) &&
@@ -273,10 +318,83 @@ function go(next) {
     form.photos.forEach((photo) => URL.revokeObjectURL(photo.url));
     form = null;
   }
+  rememberPage(next, mode);
   page = next;
   render();
   window.scrollTo(0, 0);
 }
+
+function restorePage(entry) {
+  if (
+    !session ||
+    !entry ||
+    entry.scope !== historySession ||
+    entry.owner !== session.id
+  )
+    return false;
+  const { route } = entry;
+  switch (route.page) {
+    case 'home':
+    case 'tasks':
+      go(route.page, 'restore');
+      return true;
+    case 'stats':
+    case 'manage':
+      if (session.role !== 'admin') return false;
+      if (route.page === 'manage')
+        tab = route.tab === 'tasks' ? 'tasks' : 'people';
+      go(route.page, 'restore');
+      return true;
+    case 'checkin':
+      start(route.id, route.code, 'restore', route.back);
+      return true;
+    case 'detail':
+    case 'success': {
+      const record = assignmentDetail(route.id, route.code, route.back);
+      if (!record) return false;
+      detail = record;
+      go(route.page, 'restore');
+      return true;
+    }
+    case 'personEdit':
+      if (
+        session.role !== 'admin' ||
+        (route.id && !accounts.some((item) => item.id === route.id))
+      )
+        return false;
+      startPerson(route.id, 'restore');
+      return true;
+    case 'taskEdit':
+      if (session.role !== 'admin' || (route.id && !taskFor(route.id)))
+        return false;
+      startTaskEdit(route.id, 'restore');
+      return true;
+    default:
+      return false;
+  }
+}
+
+function startPageHistory(restore) {
+  const entry = historyEntry();
+  historySession =
+    restore && entry?.owner === session.id ? entry.scope : crypto.randomUUID();
+  if (!restore || !restorePage(entry)) go('home', 'replace');
+}
+
+function returnTo(target) {
+  const entry = historyEntry();
+  if (entry?.scope === historySession && entry.parent === target)
+    history.back();
+  else void openPage(target, 'replace');
+}
+
+window.addEventListener('popstate', () => {
+  navigation = null;
+  document
+    .querySelectorAll('dialog[open]')
+    .forEach((dialog) => dialog.close('cancel'));
+  if (!restorePage(historyEntry())) go(session ? 'home' : 'login', 'replace');
+});
 function renderLogin() {
   return `<section class="login"><div class="login-cover"><div><h1>支行培训</h1><p>提交培训记录，查看任务覆盖进度。</p></div><div class="cover-stamp" aria-hidden="true">${icon('stamp')}</div></div><form class="login-form" id="login-form"><div><h2>账号登录</h2><p class="muted small">使用管理端开通的账号</p></div><label class="field">账号<input name="phone" placeholder="请输入手机号" type="tel" inputmode="numeric" autocomplete="username" required></label><label class="field">密码<input name="password" placeholder="请输入密码" type="password" autocomplete="current-password" required></label><div class="error" id="login-error" role="alert"></div><button class="btn primary full" type="submit">登录</button></form></section>`;
 }
@@ -365,13 +483,19 @@ function updateTaskRows() {
       )
       .join('') || '<div class="empty">没有符合条件的打卡任务</div>';
 }
-function start(taskId, code = '') {
+function start(
+  taskId,
+  code = '',
+  mode = 'push',
+  back = page === 'tasks' ? 'tasks' : 'home',
+) {
   const available = tasks.filter((task) => pending(task).length);
   const task = taskId ? taskFor(taskId) : available[0];
-  if (page === 'checkin')
+  if (page === 'checkin' && form)
     form.photos.forEach((photo) => URL.revokeObjectURL(photo.url));
-  form = { taskId: task?.id, code, note: '', photos: [] };
-  go('checkin');
+  const selected = pending(task).some((item) => item.code === code) ? code : '';
+  form = { taskId: task?.id, code: selected, back, note: '', photos: [] };
+  go('checkin', mode);
 }
 function infoFields(time, channel, person) {
   return `<div class="inline-info"><div><small>打卡时间</small><strong class="mono">${safe(time)}</strong></div><div><small>打卡渠道</small><strong>${safe(channel || '未绑定渠道')}</strong></div><div><small>打卡人</small><strong>${safe(person)}</strong></div></div>`;
@@ -380,8 +504,8 @@ function renderCheckin() {
   const available = tasks.filter((task) => pending(task).length);
   const task = taskFor(form.taskId);
   if (!available.length || !task || !pending(task).length)
-    return `${pageHead('马上打卡', '', 'home')}<div class="panel empty"><p>${session.channel ? '暂无可打卡的支行。' : '当前账号未绑定渠道。'}</p>${navButton('tasks', '查看打卡任务', 'ghost')}</div>`;
-  return `${pageHead('马上打卡', '记录本次支行培训。')}<form class="panel stack" id="checkin-form">${infoFields(`${timestamp(serverClock())}（提交时记录）`, session.channel, session.name)}
+    return `${pageHead('马上打卡', '', form.back)}<div class="panel empty"><p>${session.channel ? '暂无可打卡的支行。' : '当前账号未绑定渠道。'}</p>${navButton('tasks', '查看打卡任务', 'ghost')}</div>`;
+  return `${pageHead('马上打卡', '记录本次支行培训。', form.back)}<form class="panel stack" id="checkin-form">${infoFields(`${timestamp(serverClock())}（提交时记录）`, session.channel, session.name)}
     ${select(
       'checkin-task',
       '打卡任务',
@@ -467,7 +591,7 @@ function renderDetail() {
   return `${pageHead('打卡详情', `${safe(task.title)} · ${safe(branchName(a.code))}`, detail.back || 'tasks', statusTag(true))}<section class="panel stack">${infoFields(record.time, record.channel, record.person)}<div><h3>分支行</h3><p class="muted">${safe(branchName(a.code))} · ${safe(a.code)}</p></div><div class="stack"><h3>培训照片</h3><div class="photo-grid">${photosHtml(record.photos, false)}</div></div><div><h3>备注</h3><p class="muted literal">${safe(record.note || '未填写')}</p></div></section>`;
 }
 function renderSuccess() {
-  return `<section class="panel success"><div class="success-icon">${icon('check')}</div><h1>打卡成功</h1><p class="muted">${safe(detail.task.title)} · ${safe(branchName(detail.a.code))}</p><div class="row">${navButton('tasks', '返回打卡任务', 'primary')}${navButton('detail', '查看本次记录')}</div></section>`;
+  return `<section class="panel success"><div class="success-icon">${icon('check')}</div><h1>打卡成功</h1><p class="muted">${safe(detail.task.title)} · ${safe(branchName(detail.a.code))}</p><div class="row"><button class="btn primary" type="button" data-return="tasks">返回打卡任务</button>${navButton('detail', '查看本次记录')}</div></section>`;
 }
 function reportTag(item) {
   return `<span class="tag ${item.checked ? 'ok' : 'wait'}">${reportStatus(item, report)}</span>`;
@@ -625,7 +749,7 @@ function renderManage() {
     activeAdmins.length === 1 ? activeAdmins[0].id : null;
   return `${pageHead('管理配置', '管理渠道账号与支行培训安排。')}<section class="panel"><div class="section-head row between"><div class="tabs" aria-label="管理配置"><button type="button" data-manage="people" aria-pressed="${people}">人员管理</button><button type="button" data-manage="tasks" aria-pressed="${!people}">任务安排</button></div><button class="btn primary" type="button" ${people ? 'data-person-edit="new"' : 'data-task-edit="new"'}>${icon('plus')}${people ? '创建账号' : '创建任务'}</button></div>${people ? accounts.map((person) => accountRow(person, protectedAdminId)).join('') : tasks.map((t) => `<div class="account-grid"><div><div class="row"><strong>${safe(t.title)}</strong><span class="tag ${taskStatus(t) === 'active' ? 'ok' : ''}">${activityLabel[taskStatus(t)]}</span></div><p class="small muted">${period(t)} · ${t.assignments.length} 家支行</p></div><button class="btn" type="button" data-task-edit="${t.id}">查看并修改</button></div>`).join('')}</section>`;
 }
-function startPerson(id) {
+function startPerson(id, mode = 'push') {
   const p = accounts.find((p) => p.id === Number(id));
   editPerson = p
     ? { ...p }
@@ -637,13 +761,13 @@ function startPerson(id) {
         role: 'channel',
         active: true,
       };
-  go('personEdit');
+  go('personEdit', mode);
 }
 function renderPersonEdit() {
   const p = editPerson;
   return `${pageHead(p.id ? '编辑账号' : '创建账号', '', 'manage')}<form class="panel stack" id="person-form"><div class="two"><label class="field">姓名 <input name="name" value="${safe(p.name)}" maxlength="30" required></label>${select('person-channel', '渠道', [['', p.role === 'admin' ? '未绑定渠道' : '请选择渠道'], ...channels.map((c) => [c, c])], p.channel)}</div><div class="two"><label class="field">账号（手机号）<input name="phone" type="tel" inputmode="numeric" pattern="1[0-9]{10}" value="${safe(p.phone)}" title="请输入 11 位手机号" required></label><label class="field">${p.id ? '重置密码' : '初始密码'}<input name="password" ${p.id ? 'placeholder="留空保持现有密码"' : 'required value="123456"'} type="text" minlength="6" autocomplete="off"></label></div><div class="error" id="person-error" role="alert"></div><div class="submit-row"><button class="btn primary" type="submit">${p.id ? '保存修改' : '创建账号'}</button></div></form>`;
 }
-function startTaskEdit(id) {
+function startTaskEdit(id, mode = 'push') {
   const t = taskFor(id);
   editTask = t
     ? {
@@ -660,7 +784,7 @@ function startTaskEdit(id) {
         importInfo: '',
         query: '',
       };
-  go('taskEdit');
+  go('taskEdit', mode);
 }
 function assignmentRow(a, index) {
   if (a.record)
@@ -719,6 +843,7 @@ passwordDialog.addEventListener('close', () => {
 });
 function selectBranch(code) {
   form.code = code;
+  rememberPage('checkin', 'replace');
   byId('branch-picker').value = branchName(code);
   byId('branch-picker').focus();
   closePicker();
@@ -762,7 +887,10 @@ document.addEventListener('input', (event) => {
     updateTaskRows();
   }
   if (el.id === 'branch-picker') {
-    form.code = '';
+    if (form.code) {
+      form.code = '';
+      rememberPage('checkin', 'replace');
+    }
     updatePicker(el.value);
   }
   if (el.id === 'checkin-note') form.note = el.value;
@@ -818,6 +946,7 @@ document.addEventListener('change', (event) => {
   if (el.id === 'checkin-task') {
     form.taskId = Number(el.value);
     form.code = '';
+    rememberPage('checkin', 'replace');
     render();
   }
   if (['camera-input', 'file-input'].includes(el.id)) {
@@ -891,7 +1020,7 @@ async function importAssignments(file, draft) {
 
 let navigation = null;
 
-async function openPage(target) {
+async function openPage(target, mode = 'push') {
   if (navigation) return;
   const token = (navigation = Symbol());
   const epoch = identityEpoch;
@@ -902,8 +1031,10 @@ async function openPage(target) {
     ) {
       if (!(await refresh(epoch))) return;
     }
+    if (navigation !== token) return;
     if (target === 'start') start();
-    else go(target);
+    else
+      go(target, target === 'detail' && page === 'success' ? 'replace' : mode);
   } catch (error) {
     failure(error, null, epoch);
   } finally {
@@ -981,6 +1112,18 @@ const toolbarActions = {
   },
 };
 
+function assignmentDetail(id, code, back) {
+  const task = taskFor(id);
+  const assignment = task?.assignments.find((item) => item.code === code);
+  if (
+    assignment?.record &&
+    (session.role === 'admin' || assignment.channel === session.channel)
+  ) {
+    return { task, a: assignment, back };
+  }
+  return null;
+}
+
 function openAssignment(location, showDetail) {
   const [id, encodedCode] = location.split(':', 2);
   const code = decodeURIComponent(encodedCode);
@@ -988,17 +1131,13 @@ function openAssignment(location, showDetail) {
     start(id, code);
     return;
   }
-  const task = taskFor(id);
-  const assignment = task?.assignments.find((item) => item.code === code);
-  if (
-    assignment?.record &&
-    (session.role === 'admin' || assignment.channel === session.channel)
-  ) {
-    detail = {
-      task,
-      a: assignment,
-      back: page === 'stats' ? 'stats' : 'tasks',
-    };
+  const record = assignmentDetail(
+    id,
+    code,
+    page === 'stats' ? 'stats' : 'tasks',
+  );
+  if (record) {
+    detail = record;
     go('detail');
   }
 }
@@ -1015,6 +1154,8 @@ document.addEventListener('click', (event) => {
   if (data.go) {
     event.preventDefault();
     void openPage(data.go);
+  } else if (data.return) {
+    returnTo(data.return);
   } else if (data.action) {
     void toolbarActions[data.action]?.(button);
   } else if (data.start || data.detail) {
@@ -1050,6 +1191,7 @@ document.addEventListener('click', (event) => {
       ?.focus({ preventScroll: true });
   } else if (data.manage) {
     tab = data.manage;
+    rememberPage('manage', 'replace');
     render();
   } else if (data.personEdit) {
     startPerson(data.personEdit);
@@ -1125,16 +1267,17 @@ async function submitCheckin(element) {
   detail = {
     task,
     a: task.assignments.find((item) => item.code === code),
+    back: draft.back,
   };
   draft.photos.forEach((photo) => URL.revokeObjectURL(photo.url));
   form = null;
-  go('success');
+  go('success', 'replace');
 }
 
 const submissions = {
   async 'login-form'(element, epoch) {
     await api('/login', 'POST', Object.fromEntries(new FormData(element)));
-    if (await refresh(epoch)) go('home');
+    if (await refresh(epoch)) startPageHistory(false);
   },
   async 'password-form'(element, epoch) {
     await api('/password', 'POST', Object.fromEntries(new FormData(element)));
@@ -1152,8 +1295,8 @@ const submissions = {
       id ? 'PATCH' : 'POST',
       values,
     );
-    if (!(await refresh(epoch))) return;
-    go('manage');
+    if (!(await refresh(epoch)) || !element.isConnected) return;
+    returnTo('manage');
     message(id ? '账号已更新' : '账号已创建');
   },
   async 'task-form'(element, epoch) {
@@ -1168,8 +1311,8 @@ const submissions = {
     const unlock = lockControls(element);
     try {
       await api(id ? `/tasks/${id}` : '/tasks', id ? 'PUT' : 'POST', values);
-      if (!(await refresh(epoch))) return;
-      go('manage');
+      if (!(await refresh(epoch)) || !element.isConnected) return;
+      returnTo('manage');
       message(id ? '任务已保存' : '任务已创建');
     } finally {
       unlock();
@@ -1199,9 +1342,9 @@ document.addEventListener('submit', async (event) => {
 
 refresh()
   .then((loaded) => {
-    if (loaded) go('home');
+    if (loaded) startPageHistory(true);
   })
   .catch((error) => {
-    render();
+    go('login', 'replace');
     if (error.status !== 401) failure(error, byId('login-error'));
   });

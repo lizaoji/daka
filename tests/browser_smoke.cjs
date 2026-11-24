@@ -125,6 +125,13 @@ async function accept(browser, origin, fixture, photo) {
   assert.equal(await page.locator('.home-grid button').count(), 4);
   await navigate('manage');
   await button('创建账号').click();
+  await page.goBack();
+  await title('管理配置').waitFor({ timeout: 4000 });
+  await page.goBack();
+  await page.locator('.home-list').waitFor({ timeout: 4000 });
+  await page.goForward();
+  await title('管理配置').waitFor();
+  await button('创建账号').click();
   await page.getByLabel('姓名').fill(staff.name);
   await page.locator('#person-channel').selectOption('华夏基金');
   await page.getByLabel('账号（手机号）').fill(staff.phone);
@@ -132,6 +139,11 @@ async function accept(browser, origin, fixture, photo) {
   await page.getByText(staff.name, { exact: true }).waitFor();
   await button('任务安排').click();
   await button('创建任务').click();
+  await page.goBack();
+  await title('管理配置').waitFor();
+  assert.equal(await button('任务安排').getAttribute('aria-pressed'), 'true');
+  await page.goForward();
+  await title('创建任务').waitFor();
   await page.locator('#task-title').fill('验收培训任务');
   await button('添加支行').click();
   await page.getByLabel('支行编号 1').fill('001');
@@ -163,6 +175,10 @@ async function accept(browser, origin, fixture, photo) {
   assert.equal(await page.getByText('徐家汇支行', { exact: true }).count(), 0);
   await page.getByRole('button', { name: /陆家嘴支行/ }).click();
   assert.equal(await page.locator('#branch-picker').inputValue(), '陆家嘴支行');
+  await page.goBack();
+  await title('打卡任务').waitFor();
+  await page.goForward();
+  assert.equal(await page.locator('#branch-picker').inputValue(), '陆家嘴支行');
   await button('提交打卡').click();
   await page.getByText('请至少上传 1 张培训照片。').waitFor();
   await page.locator('#file-input').setInputFiles(photo);
@@ -191,7 +207,9 @@ async function accept(browser, origin, fixture, photo) {
   );
   await button('关闭').click();
   await page.reload();
-  await navigate('tasks');
+  await title('打卡详情').waitFor();
+  await page.goBack();
+  await title('打卡任务').waitFor();
   await page.getByText(staff.name, { exact: false }).last().waitFor();
 
   await identity();
@@ -235,6 +253,12 @@ async function accept(browser, origin, fixture, photo) {
   await page.locator('[data-sort="rate"]').click();
   assert.equal(await page.locator('tbody tr').count(), 1);
   await page.locator('[data-expand="华夏基金"]').click();
+  assert.equal(await page.locator('.expand-line').count(), 2);
+  await button('陆家嘴支行').click();
+  await title('打卡详情').waitFor();
+  await page.goBack();
+  await title('打卡统计').waitFor();
+  assert.equal(await button('渠道视图').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('.expand-line').count(), 2);
   png = await download('导出图片', '.png');
   assert.equal(png.readUInt32BE(20), 357);
