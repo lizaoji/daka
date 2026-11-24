@@ -50,6 +50,16 @@ def confirm_checkin(connection: sqlite3.Connection, user: sqlite3.Row, task_id: 
         raise ApiError('当前任务不在有效期内。', 409)
 
 
+@bp.post('/photos/preview')
+def preview_photo() -> Response:
+    if not actor()['channel']:
+        raise ApiError('当前账号未绑定渠道。', 403)
+    file = request.files.get('photo')
+    if file is None:
+        raise ApiError('请选择照片。')
+    return Response(normalized_photo(file, 1), mimetype='image/jpeg')
+
+
 @bp.post('/tasks/<int:task_id>/checkins')
 def submit_checkin(task_id: int) -> tuple[Response, int]:
     user = actor()

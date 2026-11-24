@@ -30,7 +30,7 @@
 ## 检查与备份
 
 - `python -m pytest -q` 检查权限、并发、北京时间截止、Excel 导入与备份等 HTTP 行为。
-- `python -m mypy channel_checkin` 检查 Python 类型。`node --check channel_checkin/static/app.js` 检查前端脚本语法。
+- `python -m mypy channel_checkin` 检查 Python 类型。`node --check channel_checkin/static/app.mjs` 检查前端脚本语法。
 - `node tests/browser_smoke.cjs` 在本机启动隔离服务，使用手机视口验证端到端流程。需要 Node 和 Playwright，已有 Playwright 安装可通过 `PLAYWRIGHT_MODULE` 指定。可选 `PLAYWRIGHT_BROWSER_CHANNEL=msedge` 用本机 Edge 运行。
 - `python -m channel_checkin backup <新备份文件路径>` 做 SQLite 在线备份。把 `CHANNEL_CHECKIN_DB` 指向备份的独立副本启动一套隔离服务，核对任务、打卡和照片后，再选择正式切换。
 

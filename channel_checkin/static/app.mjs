@@ -1,4 +1,14 @@
-'use strict';
+import {
+  branchCols,
+  channelCols,
+  coverageForTask,
+  coveragePng,
+  matches,
+  percent,
+  reportStatus,
+} from './coverage.mjs';
+
+('use strict');
 const app = document.querySelector('#app');
 const paths = {
   check: 'M5 12l4 4L19 6',
@@ -29,8 +39,6 @@ const safe = (value) =>
       ],
   );
 const byId = (id) => document.getElementById(id);
-const matches = (q, ...values) =>
-  values.some((value) => value.toLowerCase().includes(q.trim().toLowerCase()));
 const calendar = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Asia/Shanghai',
   year: 'numeric',
@@ -96,8 +104,6 @@ const pending = (task) =>
   task && taskStatus(task) === 'active'
     ? owned(task).filter((item) => !item.record)
     : [];
-const percent = (done, total) =>
-  total ? Math.round((done / total) * 1000) / 10 : 0;
 const taskFor = (id) => tasks.find((task) => task.id === Number(id));
 
 async function api(path, method = 'GET', data) {
@@ -115,7 +121,8 @@ async function api(path, method = 'GET', data) {
   } catch {
     throw new Error('连接失败，请检查网络后重试。');
   }
-  if (response.ok && path === '/template') return response.blob();
+  if (response.ok && (path === '/template' || path === '/photos/preview'))
+    return response.blob();
   const result = await response.json().catch(() => null);
   if (!response.ok || !result) {
     const error = new Error(result?.error || '请求失败，请稍后重试。');
@@ -125,8 +132,18 @@ async function api(path, method = 'GET', data) {
   return result;
 }
 
-async function refresh() {
-  const data = await api('/data');
+let identityEpoch = 0;
+
+async function refresh(epoch = identityEpoch) {
+  if (epoch !== identityEpoch) return false;
+  let data;
+  try {
+    data = await api('/data');
+  } catch (error) {
+    if (epoch !== identityEpoch) return false;
+    throw error;
+  }
+  if (epoch !== identityEpoch) return false;
   session = data.user;
   channels = data.channels;
   branches = data.branches;
@@ -135,9 +152,12 @@ async function refresh() {
   serverClockOffset = Date.parse(data.serverTime) - Date.now();
   branchByCode.clear();
   branches.forEach((branch) => branchByCode.set(branch.code, branch));
+  return true;
 }
 
 function clearSession() {
+  identityEpoch += 1;
+  navigation = null;
   if (passwordDialog.open) passwordDialog.close();
   if (byId('photo-dialog').open) byId('photo-dialog').close();
   session = detail = editPerson = editTask = null;
@@ -162,7 +182,8 @@ function clearSession() {
   go('login');
 }
 
-function failure(error, field) {
+function failure(error, field, epoch = identityEpoch) {
+  if (epoch !== identityEpoch) return;
   if (error.status === 401 && session) {
     clearSession();
     message('登录已失效，请重新登录。');
@@ -171,6 +192,19 @@ function failure(error, field) {
   } else {
     message(error.message);
   }
+}
+
+function lockControls(element) {
+  const enabled = [
+    ...element.querySelectorAll('input, select, textarea, button'),
+  ].filter((item) => !item.disabled);
+  enabled.forEach((item) => {
+    item.disabled = true;
+  });
+  return () =>
+    enabled.forEach((item) => {
+      item.disabled = false;
+    });
 }
 const search = (id, placeholder, value = '') =>
   `<div class="search">${icon('search')}<input class="input" type="search" id="${id}" aria-label="${placeholder}" placeholder="${placeholder}" value="${safe(value)}" autocomplete="off"></div>`;
@@ -362,21 +396,49 @@ function closePicker() {
 function photosHtml(photos, editable) {
   return photos
     .map(
-      (url, i) =>
-        `<div class="photo">${editable ? `<img src="${safe(url)}" alt="培训照片 ${i + 1}"><button type="button" data-remove-photo="${i}" aria-label="移除照片 ${i + 1}">${icon('close')}</button>` : `<a href="${safe(url)}" target="_blank" rel="noopener" data-photo="${i}" aria-label="查看培训照片 ${i + 1}"><img src="${safe(url)}" alt="培训照片 ${i + 1}"></a>`}</div>`,
+      (photo, i) =>
+        `<div class="photo">${editable ? `${photo.preparing ? '<span class="photo-phase">正在处理</span>' : `<img src="${safe(photo.url)}" alt="培训照片 ${i + 1}">`}<button type="button" data-remove-photo="${i}" aria-label="移除照片 ${i + 1}">${icon('close')}</button>` : `<a href="${safe(photo)}" target="_blank" rel="noopener" data-photo="${i}" aria-label="查看培训照片 ${i + 1}"><img src="${safe(photo)}" alt="培训照片 ${i + 1}"></a>`}</div>`,
     )
     .join('');
 }
 function updatePhotos() {
-  if (!byId('photo-grid')) return;
-  byId('photo-grid').innerHTML = photosHtml(
-    form.photos.map((photo) => photo.url),
-    true,
-  );
+  if (!byId('photo-grid') || form.submitting) return;
+  byId('photo-grid').innerHTML = photosHtml(form.photos, true);
   byId('photo-grid').hidden = !form.photos.length;
   byId('photo-count').textContent = `（${form.photos.length}/5）`;
   byId('camera-input').disabled = byId('file-input').disabled =
     form.photos.length === 5;
+  byId('checkin-form').querySelector('button[type="submit"]').disabled =
+    form.photos.some((photo) => photo.preparing);
+}
+
+async function preparePhoto(draft, photo) {
+  const epoch = identityEpoch;
+  const current = () => form === draft && draft.photos.includes(photo);
+  try {
+    const image = new Image();
+    image.src = photo.url;
+    try {
+      await image.decode();
+    } catch {
+      if (!current()) return;
+      const body = new FormData();
+      body.set('photo', photo.file);
+      const preview = await api('/photos/preview', 'POST', body);
+      if (!current()) return;
+      URL.revokeObjectURL(photo.url);
+      photo.file = new File([preview], 'training.jpg', { type: 'image/jpeg' });
+      photo.url = URL.createObjectURL(photo.file);
+    }
+  } catch (error) {
+    if (!current()) return;
+    draft.photos.splice(draft.photos.indexOf(photo), 1);
+    URL.revokeObjectURL(photo.url);
+    failure(error, byId('checkin-error'), epoch);
+  } finally {
+    photo.preparing = false;
+    if (form === draft) updatePhotos();
+  }
 }
 function renderDetail() {
   const { task, a } = detail;
@@ -386,82 +448,14 @@ function renderDetail() {
 function renderSuccess() {
   return `<section class="panel success"><div class="success-icon">${icon('check')}</div><h1>打卡成功</h1><p class="muted">${safe(detail.task.title)} · ${safe(branchName(detail.a.code))}</p><div class="row">${navButton('tasks', '返回打卡任务', 'primary')}${navButton('detail', '查看本次记录')}</div></section>`;
 }
-function inRange(a) {
-  if (!a.record) return false;
-  const date = a.record.time.slice(0, 10);
-  return (
-    (!report.from || date >= report.from) && (!report.to || date <= report.to)
-  );
-}
-function reportStatus(item) {
-  return item.checked
-    ? '已打卡'
-    : report.from || report.to
-      ? '区间内未打卡'
-      : '未打卡';
-}
 function reportTag(item) {
-  return `<span class="tag ${item.checked ? 'ok' : 'wait'}">${reportStatus(item)}</span>`;
+  return `<span class="tag ${item.checked ? 'ok' : 'wait'}">${reportStatus(item, report)}</span>`;
 }
 function reportData() {
   const task = taskFor(report.taskId) || tasks[0];
-  const assignments = task.assignments;
-  const total = assignments.length;
-  const done = assignments.filter(inRange).length;
-  const groups = new Map();
-  const detailRows = assignments.map((a) => {
-    const row = {
-      name: branchName(a.code),
-      channel: a.channel,
-      checked: inRange(a),
-      code: a.code,
-      actual: a.record,
-    };
-    if (!groups.has(a.channel)) groups.set(a.channel, []);
-    groups.get(a.channel).push(row);
-    return row;
-  });
-  const groupsForReport = [...groups].map(([name, items]) => {
-    const done = items.filter((a) => a.checked).length;
-    return {
-      name,
-      total: items.length,
-      done,
-      rate: percent(done, items.length),
-      items,
-    };
-  });
-  const foundBranches = detailRows.filter(
-    (item) =>
-      matches(report.q, item.name, item.channel, item.code) &&
-      (!report.status || item.checked === (report.status === 'done')),
-  );
-  const foundChannels = groupsForReport.filter(
-    (group) =>
-      (!report.channel || group.name === report.channel) &&
-      (matches(report.q, group.name) ||
-        group.items.some((item) => matches(report.q, item.name, item.code))) &&
-      (report.min === '' || group.rate >= Number(report.min)) &&
-      (report.max === '' || group.rate <= Number(report.max)),
-  );
-  const rows = report.view === 'branch' ? foundBranches : foundChannels;
-  rows.sort((a, b) => {
-    const field = report.order;
-    const compare =
-      typeof a[field] === 'string'
-        ? a[field].localeCompare(b[field], 'zh-Hans-CN')
-        : Number(a[field]) - Number(b[field]);
-    return compare * report.dir || a.name.localeCompare(b.name, 'zh-Hans-CN');
-  });
-  return {
-    task,
-    total,
-    done,
-    rate: percent(done, total),
-    groups: [...groups.keys()],
-    rows,
-  };
+  return coverageForTask(task, report, branchName);
 }
+
 function dateField(id, label, value) {
   return `<label class="field"><span class="control-label">${label}</span><input type="date" id="${id}" value="${value}"></label>`;
 }
@@ -488,17 +482,6 @@ function renderStats() {
     <div class="controls">${search('report-search', branchView ? '搜索支行或渠道' : '搜索渠道或支行', report.q)}
     ${branchView ? select('report-status', '打卡状态', optsStatus, report.status) : select('report-channel', '渠道', [['', '全部渠道'], ...data.groups.map((c) => [c, c])], report.channel) + numberField('rate-min', '覆盖率下限 %', report.min) + numberField('rate-max', '覆盖率上限 %', report.max)}</div><div id="report-table"></div></section>`;
 }
-const branchCols = [
-  ['name', '支行'],
-  ['channel', '归属渠道'],
-  ['checked', '打卡状态'],
-];
-const channelCols = [
-  ['name', '渠道'],
-  ['total', '负责支行数'],
-  ['done', '已打卡支行数'],
-  ['rate', '覆盖率'],
-];
 function headCell([key, label]) {
   const selected = report.order === key;
   return `<th scope="col"${selected ? ` aria-sort="${report.dir === 1 ? 'ascending' : 'descending'}"` : ''}><button type="button" data-sort="${key}">${label}<span aria-hidden="true">${selected ? (report.dir === 1 ? '↑' : '↓') : '↕'}</span></button></th>`;
@@ -570,132 +553,23 @@ function saveDownload(url, name) {
   link.click();
   link.remove();
 }
-function exportReport() {
-  const { task, total, done, rate, rows } = reportData();
-  const branchView = report.view === 'branch';
-  const cols = branchView ? branchCols : channelCols;
-  const lines = rows.flatMap((r) =>
-    branchView
-      ? [[r.name, r.channel, reportStatus(r)]]
-      : [
-          [r.name, r.total, r.done, `${r.rate}%`],
-          ...(report.expanded.has(r.name)
-            ? r.items.map((item) => [
-                `　${item.name}`,
-                '',
-                reportStatus(item),
-                '',
-              ])
-            : []),
-        ],
-  );
-  const clipping = [
-    report.q && `搜索 ${report.q}`,
-    branchView &&
-      report.status &&
-      (report.status === 'done' ? '已打卡' : '未打卡'),
-    !branchView && report.channel,
-    !branchView &&
-      (report.min || report.max) &&
-      `覆盖率 ${report.min || 0}%～${report.max || 100}%`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 255 + Math.max(1, lines.length) * 34;
-  const ctx = canvas.getContext('2d');
-  const text = (
-    value,
-    x,
-    y,
-    size = 16,
-    color = '#192f45',
-    weight = 'normal',
-    max = 350,
-  ) => {
-    ctx.fillStyle = color;
-    ctx.font = `${weight} ${size}px Microsoft YaHei, PingFang SC, sans-serif`;
-    ctx.fillText(String(value), x, y, max);
-  };
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, 1024, canvas.height);
-  ctx.fillStyle = '#e9f2fc';
-  ctx.fillRect(0, 0, 1024, 94);
-  text(
-    `${task.title} · ${branchView ? '支行视图' : '渠道视图'}`,
-    28,
-    40,
-    29,
-    '#192f45',
-    'bold',
-    960,
-  );
-  text('渠道打卡', 28, 70, 15, '#4b6179');
-  text(
-    `打卡日期  ${report.from || '不限'} 至 ${report.to || '不限'}     |     支行总数 ${total}    已打卡 ${done}    打卡率 ${rate}%`,
-    28,
-    126,
-    18,
-    '#305f92',
-    'bold',
-    960,
-  );
-  text(
-    clipping ? `当前筛选  ${clipping}` : '当前筛选  全部',
-    28,
-    157,
-    15,
-    '#4b6179',
-    'normal',
-    960,
-  );
-  const columns = branchView ? [28, 417, 745] : [28, 420, 635, 841];
-  ctx.fillStyle = '#e8f1fc';
-  ctx.fillRect(20, 174, 984, 40);
-  cols.forEach(([, label], i) =>
-    text(label, columns[i], 199, 16, '#305f92', 'bold'),
-  );
-  if (!lines.length) text('没有符合筛选条件的记录', 28, 242, 16, '#4b6179');
-  lines.forEach((line, i) => {
-    const y = 214 + i * 34;
-    if (i % 2 === 0) {
-      ctx.fillStyle = '#f4f8fc';
-      ctx.fillRect(20, y, 984, 34);
-    }
-    line.forEach((value, j) =>
-      text(
-        value,
-        columns[j],
-        y + 23,
-        16,
-        '#192f45',
-        'normal',
-        (columns[j + 1] ?? 994) - columns[j] - 12,
-      ),
-    );
-  });
-  text(
-    `导出时间 ${timestamp(serverClock())}`,
-    28,
-    canvas.height - 13,
-    12,
-    '#4b6179',
-  );
-  canvas.toBlob((blob) => {
-    if (!blob) {
-      message('图片导出失败');
-      return;
-    }
+async function exportReport() {
+  const data = reportData();
+  const epoch = identityEpoch;
+  const view = report.view === 'branch' ? '支行' : '渠道';
+  try {
+    const blob = await coveragePng(data, report, timestamp(serverClock()));
+    if (epoch !== identityEpoch) return;
+    if (!blob) throw new Error('图片导出失败。');
     const url = URL.createObjectURL(blob);
-    saveDownload(
-      url,
-      `渠道打卡-${task.title}-${branchView ? '支行' : '渠道'}-${today()}.png`,
-    );
+    saveDownload(url, `渠道打卡-${data.task.title}-${view}-${today()}.png`);
     setTimeout(() => URL.revokeObjectURL(url), 30000);
     message('已导出统计图片');
-  }, 'image/png');
+  } catch (error) {
+    failure(error, null, epoch);
+  }
 }
+
 function renderManage() {
   const people = tab === 'people';
   return `${pageHead('管理配置', '管理渠道账号与支行培训安排。')}<section class="panel"><div class="section-head row between"><div class="tabs" aria-label="管理配置"><button type="button" data-manage="people" aria-pressed="${people}">人员管理</button><button type="button" data-manage="tasks" aria-pressed="${!people}">任务安排</button></div><button class="btn primary" type="button" ${people ? 'data-person-edit="new"' : 'data-task-edit="new"'}>${icon('plus')}${people ? '创建账号' : '创建任务'}</button></div>${people ? accounts.map((p) => `<div class="account-grid"><div><div class="row"><strong>${safe(p.name)}</strong><span class="tag ${p.active ? 'ok' : ''}">${p.active ? '启用' : '已停用'}</span>${p.role === 'admin' ? '<span class="small muted">管理员</span>' : ''}</div><p class="small muted">${safe(p.channel || '未绑定渠道')} · ${safe(p.phone)}</p></div><div class="row"><button class="btn" type="button" data-person-edit="${p.id}">编辑</button>${p.id !== session.id ? `<button class="btn" type="button" data-person-toggle="${p.id}">${p.active ? '停用' : '启用'}</button><button class="btn danger" type="button" data-person-delete="${p.id}">删除</button>` : ''}</div></div>`).join('') : tasks.map((t) => `<div class="account-grid"><div><div class="row"><strong>${safe(t.title)}</strong><span class="tag ${taskStatus(t) === 'active' ? 'ok' : ''}">${activityLabel[taskStatus(t)]}</span></div><p class="small muted">${period(t)} · ${t.assignments.length} 家支行</p></div><button class="btn" type="button" data-task-edit="${t.id}">查看并修改</button></div>`).join('')}</section>`;
@@ -899,14 +773,16 @@ document.addEventListener('change', (event) => {
     const files = [...el.files];
     const images = files.filter(
       (file) =>
-        file.type.startsWith('image/') || /\.(heic|heif)$/i.test(file.name),
+        file.type.startsWith('image/') ||
+        /\.(jpe?g|png|webp|heic|heif|avif)$/i.test(file.name),
     );
     const room = 5 - form.photos.length;
-    form.photos.push(
-      ...images
-        .slice(0, room)
-        .map((file) => ({ file, url: URL.createObjectURL(file) })),
-    );
+    const selected = images.slice(0, room).map((file) => ({
+      file,
+      url: URL.createObjectURL(file),
+      preparing: true,
+    }));
+    form.photos.push(...selected);
     el.value = '';
     updatePhotos();
     byId('checkin-error').textContent =
@@ -915,6 +791,7 @@ document.addEventListener('change', (event) => {
         : images.length < files.length
           ? '请使用图片文件。'
           : '';
+    selected.forEach((photo) => void preparePhoto(form, photo));
   }
   if (el.id === 'import-file') {
     const file = el.files[0];
@@ -925,10 +802,9 @@ document.addEventListener('change', (event) => {
 
 async function importAssignments(file, draft) {
   if (!file) return;
-  const picker = byId('import-file');
-  const save = byId('save-task');
+  const epoch = identityEpoch;
+  const unlock = lockControls(byId('task-form'));
   const errorField = byId('task-error');
-  picker.disabled = save.disabled = true;
   errorField.textContent = '';
   const body = new FormData();
   body.set('file', file);
@@ -955,42 +831,45 @@ async function importAssignments(file, draft) {
     updateAssignmentRows();
     message('已导入分配，请保存任务');
   } catch (error) {
-    failure(error, errorField);
+    failure(error, errorField, epoch);
     if (errorField.isConnected) errorField.scrollIntoView({ block: 'nearest' });
   } finally {
-    picker.disabled = save.disabled = false;
+    unlock();
   }
 }
 
-let navigating = false;
+let navigation = null;
 
 async function openPage(target) {
-  if (navigating) return;
+  if (navigation) return;
+  const token = (navigation = Symbol());
+  const epoch = identityEpoch;
   try {
-    navigating = true;
     if (
       session &&
       ['home', 'tasks', 'start', 'manage', 'stats'].includes(target)
-    )
-      await refresh();
+    ) {
+      if (!(await refresh(epoch))) return;
+    }
     if (target === 'start') start();
     else go(target);
   } catch (error) {
-    failure(error);
+    failure(error, null, epoch);
   } finally {
-    navigating = false;
+    if (navigation === token) navigation = null;
   }
 }
 
 async function updateAccount(button, id, method, data, confirmation) {
+  const epoch = identityEpoch;
   button.disabled = true;
   try {
     await api(`/accounts/${id}`, method, data);
-    await refresh();
+    if (!(await refresh(epoch))) return;
     if (page === 'manage') render();
     message(confirmation);
   } catch (error) {
-    failure(error);
+    failure(error, null, epoch);
   } finally {
     button.disabled = false;
   }
@@ -1029,13 +908,16 @@ const toolbarActions = {
       ?.focus();
   },
   async template(button) {
+    const epoch = identityEpoch;
     button.disabled = true;
     try {
-      const url = URL.createObjectURL(await api('/template'));
+      const template = await api('/template');
+      if (epoch !== identityEpoch) return;
+      const url = URL.createObjectURL(template);
       saveDownload(url, '渠道打卡-任务导入模板.xlsx');
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     } catch (error) {
-      failure(error, byId('task-error'));
+      failure(error, byId('task-error'), epoch);
     } finally {
       button.disabled = false;
     }
@@ -1149,26 +1031,34 @@ document.addEventListener('click', (event) => {
   }
 });
 
-async function submitCheckin() {
+async function submitCheckin(element) {
   const draft = form;
-  if (
-    !pending(taskFor(draft.taskId)).some((item) => item.code === draft.code)
-  ) {
+  const { taskId, code } = draft;
+  if (!pending(taskFor(taskId)).some((item) => item.code === code)) {
     byId('branch-picker').focus();
     throw new Error('请选择当前任务中可打卡的支行。');
   }
   if (!draft.photos.length) throw new Error('请至少上传 1 张培训照片。');
   const body = new FormData();
-  body.set('code', draft.code);
+  body.set('code', code);
   body.set('note', draft.note);
   draft.photos.forEach((photo) => body.append('photos', photo.file));
-  const { task } = await api(`/tasks/${draft.taskId}/checkins`, 'POST', body);
+  draft.submitting = true;
+  const unlock = lockControls(element);
+  let result;
+  try {
+    result = await api(`/tasks/${taskId}/checkins`, 'POST', body);
+  } finally {
+    draft.submitting = false;
+    unlock();
+  }
+  const { task } = result;
   if (form !== draft) return;
   const position = tasks.findIndex((item) => item.id === task.id);
   if (position >= 0) tasks[position] = task;
   detail = {
     task,
-    a: task.assignments.find((item) => item.code === draft.code),
+    a: task.assignments.find((item) => item.code === code),
   };
   draft.photos.forEach((photo) => URL.revokeObjectURL(photo.url));
   form = null;
@@ -1176,18 +1066,18 @@ async function submitCheckin() {
 }
 
 const submissions = {
-  async 'login-form'(element) {
+  async 'login-form'(element, epoch) {
     await api('/login', 'POST', Object.fromEntries(new FormData(element)));
-    await refresh();
-    go('home');
+    if (await refresh(epoch)) go('home');
   },
-  async 'password-form'(element) {
+  async 'password-form'(element, epoch) {
     await api('/password', 'POST', Object.fromEntries(new FormData(element)));
+    if (epoch !== identityEpoch) return;
     passwordDialog.close();
     message('密码已修改');
   },
   'checkin-form': submitCheckin,
-  async 'person-form'(element) {
+  async 'person-form'(element, epoch) {
     const id = editPerson.id;
     const values = Object.fromEntries(new FormData(element));
     values.channel = byId('person-channel').value;
@@ -1196,11 +1086,11 @@ const submissions = {
       id ? 'PATCH' : 'POST',
       values,
     );
-    await refresh();
+    if (!(await refresh(epoch))) return;
     go('manage');
     message(id ? '账号已更新' : '账号已创建');
   },
-  async 'task-form'() {
+  async 'task-form'(element, epoch) {
     const { id, title, start, end, version, assignments } = editTask;
     const values = {
       title,
@@ -1209,10 +1099,15 @@ const submissions = {
       version,
       assignments: assignments.map(({ code, channel }) => ({ code, channel })),
     };
-    await api(id ? `/tasks/${id}` : '/tasks', id ? 'PUT' : 'POST', values);
-    await refresh();
-    go('manage');
-    message(id ? '任务已保存' : '任务已创建');
+    const unlock = lockControls(element);
+    try {
+      await api(id ? `/tasks/${id}` : '/tasks', id ? 'PUT' : 'POST', values);
+      if (!(await refresh(epoch))) return;
+      go('manage');
+      message(id ? '任务已保存' : '任务已创建');
+    } finally {
+      unlock();
+    }
   },
 };
 
@@ -1224,19 +1119,22 @@ document.addEventListener('submit', async (event) => {
   const button = element.querySelector('button[type="submit"]');
   if (button.disabled) return;
   const errorField = element.querySelector('.error');
+  const epoch = identityEpoch;
   button.disabled = true;
   errorField.textContent = '';
   try {
-    await submit(element);
+    await submit(element, epoch);
   } catch (error) {
-    failure(error, errorField);
+    failure(error, errorField, epoch);
   } finally {
     button.disabled = false;
   }
 });
 
 refresh()
-  .then(() => go('home'))
+  .then((loaded) => {
+    if (loaded) go('home');
+  })
   .catch((error) => {
     render();
     if (error.status !== 401) failure(error, byId('login-error'));

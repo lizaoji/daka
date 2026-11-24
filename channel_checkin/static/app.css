@@ -727,6 +727,13 @@ label.field,
   height: 100%;
   object-fit: cover;
 }
+.photo-phase {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--sub);
+  font-size: 11px;
+}
 .photo a {
   display: block;
   height: 100%;
