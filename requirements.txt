@@ -1,0 +1,7 @@
+Flask>=3.1,<4
+Pillow>=11.1,<13
+defusedxml>=0.7.1,<1
+openpyxl>=3.1.5,<4
+pillow-heif>=1,<2
+tzdata>=2025.2
+waitress>=3.0.2,<4

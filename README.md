@@ -1,0 +1,41 @@
+# 渠道打卡
+
+手机 H5 入口是 `/daka`。使用 Flask 和 SQLite，打卡记录及照片一起保存在数据库里。正式部署通过 Waitress 监听本机回环地址，由现有 HTTPS 站点反代。
+
+## 配置与启动
+
+使用 Python 3.11 或以上及 SQLite 3.35 或以上。在当前 Python 环境安装 `requirements.txt` 后，给运行进程设置以下环境变量。
+
+| 变量 | 用途 |
+| --- | --- |
+| `CHANNEL_CHECKIN_DB` | SQLite 数据库绝对路径，目录由服务用户读写 |
+| `CHANNEL_CHECKIN_CATALOG` | UTF-8 格式的正式名录 JSON 文件路径 |
+| `CHANNEL_CHECKIN_ADMIN_PHONE` | 首次初始化的 11 位管理员手机号 |
+| `CHANNEL_CHECKIN_ADMIN_NAME` | 首次初始化的管理员姓名 |
+| `CHANNEL_CHECKIN_ADMIN_PASSWORD` | 由部署环境提供的管理员初始密码 |
+
+名录包含 `channels` 数组以及 `branches` 数组。下面仅是格式示例。支行编号用字符串保留前导零，分区可以留空。
+
+```json
+{
+  "channels": ["示例基金公司"],
+  "branches": [{"code": "001", "name": "示例支行", "district": "示例分区"}]
+}
+```
+
+运行 `python -m channel_checkin serve --port 8781`。本机 HTTP 验收时可单独设置 `CHANNEL_CHECKIN_LOCAL_HTTP=1`。正式进程使用默认的 HTTPS 安全会话 Cookie。
+
+首次启动写入管理员与名录，后续启动保留现有管理员及其密码。更新名录时按支行编号更新名称和分区，历史引用所用编号继续保留。管理员在「管理配置」为渠道开通账号、安排任务。Excel 模板可在任务编辑页下载。
+
+## 检查与备份
+
+- `python -m pytest -q` 检查权限、并发、北京时间截止、Excel 导入与备份等 HTTP 行为。
+- `python -m mypy channel_checkin` 检查 Python 类型。`node --check channel_checkin/static/app.js` 检查前端脚本语法。
+- `node tests/browser_smoke.cjs` 在本机启动隔离服务，使用手机视口验证端到端流程。需要 Node 和 Playwright，已有 Playwright 安装可通过 `PLAYWRIGHT_MODULE` 指定。可选 `PLAYWRIGHT_BROWSER_CHANNEL=msedge` 用本机 Edge 运行。
+- `python -m channel_checkin backup <新备份文件路径>` 做 SQLite 在线备份。把 `CHANNEL_CHECKIN_DB` 指向备份的独立副本启动一套隔离服务，核对任务、打卡和照片后，再选择正式切换。
+
+## 正式发布
+
+目标是 `https://cjhxpm.work/daka`。先核对站点的既有代理配置，在指定节点以服务方式启动 Waitress。将 `/daka` 和 `/daka/` 下的请求以原路径转发到本机服务，上传请求体上限要支持五张照片，服务接受的整次请求上限为 76 MiB。
+
+正式入口验收包括角色隔离、任务分配、打卡后重启仍可读、图片导出、恢复备份，以及 iOS Safari 和 Android Chrome 实机拍照、相册选择、提交及大图查看。上线前使用明确标识的验收账号和数据，保留原站点配置以便回滚。
