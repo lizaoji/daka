@@ -1,0 +1,748 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4f7fb">
+  <link rel="icon" href="data:,">
+  <title>渠道打卡</title>
+  <style>
+    :root{--ink:#192f45;--sub:#4b6179;--quiet:#61768c;--line:#dce6f0;--bg:#f4f7fb;--paper:#fff;--accent:#305f92;--deep:#264d76;--light:#e8f1fc;--cover-mark:#cde1f7;--amber:#895711;--warn:#fff2d8;--red:#a33b35;--radius:18px;--font:"Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",system-ui,sans-serif}
+    *,*::before,*::after{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 var(--font)}button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}button:disabled{cursor:default;opacity:.48}a{color:var(--accent)}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #7da5cc;outline-offset:3px}h1,h2,h3,p{margin:0}h1{font-size:clamp(29px,5.7vw,42px);line-height:1.2;letter-spacing:-.075em}h2{font-size:21px;letter-spacing:-.055em}h3{font-size:16px}small,.small{font-size:12px}.muted{color:var(--sub)}.nowrap{white-space:nowrap}.icon{width:21px;height:21px;vertical-align:middle;flex:none}.mono,.metric strong,.ratenum{font-family:Arial,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+    [hidden]{display:none!important}
+    .top{position:relative;z-index:4;background:var(--paper);border-bottom:1px solid var(--line)}
+    .top-inner{max-width:1080px;margin:auto;min-height:68px;display:flex;align-items:center;justify-content:space-between;padding:10px 26px;gap:10px}
+    .brand{display:inline-flex;align-items:center;gap:9px;flex:none;text-decoration:none;color:var(--ink);font-size:20px;letter-spacing:-.035em;line-height:1}
+    .brand strong{font-weight:750}
+    .brand-mark{display:inline-grid;place-items:center;width:34px;height:34px;color:var(--accent);background:var(--light);border:1px solid #d4e4f6;border-radius:9px}
+    .brand-mark .icon{width:20px;height:20px}
+    .account-menu{position:relative;min-width:0}
+    .account-menu summary{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:42px;max-width:min(460px,100%);padding:7px 9px;border-radius:9px;font-size:13px;font-weight:650;white-space:nowrap;list-style:none}
+    .account-menu summary::-webkit-details-marker{display:none}
+    .account-menu summary::marker{content:""}
+    .account-menu summary:hover,.account-menu[open] summary{background:var(--light)}
+    .account-menu summary span:not(.account-separator){overflow:hidden;text-overflow:ellipsis}
+    .account-menu summary .icon{width:14px;height:14px;color:var(--quiet)}
+    .account-menu summary:focus-visible{outline:3px solid #7da5cc;outline-offset:2px}
+    .account-menu[open] summary .icon{transform:rotate(180deg)}
+    .account-separator{width:1px;height:13px;background:#a7b9cc;flex:none}
+    .account-dropdown{position:absolute;right:0;top:calc(100% + 5px);min-width:142px;padding:4px;background:white;border:1px solid var(--line);border-radius:11px;box-shadow:0 6px 20px #1836531a}
+    .account-dropdown button{display:block;text-align:left;width:100%;padding:10px 12px;min-height:41px;border:0;border-radius:7px;background:none}
+    .account-dropdown button:hover,.account-dropdown button:focus-visible{background:var(--light)}
+    main{width:min(1080px,100%);margin:auto;padding:32px 26px 48px}.narrow{max-width:735px}.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:13px;margin-bottom:23px}.page-head p{margin-top:7px;color:var(--sub)}.back{padding:0;margin:0 0 12px;display:inline-flex;align-items:center;gap:5px}.back .icon{width:16px;height:16px}.btn,.subtle{display:inline-flex;justify-content:center;align-items:center;gap:8px;padding:9px 14px;min-height:41px;border:1px solid var(--line);border-radius:10px;font-weight:650;background:var(--paper);text-decoration:none;color:var(--ink);white-space:nowrap}.btn:hover,.subtle:hover{background:#f0f5fb}.primary{border-color:var(--accent);background:var(--accent);color:white}.primary:hover{background:#244d79}.ghost{border:0;background:none;color:var(--accent);min-height:32px}.ghost:hover{background:var(--light)}.back:hover{background:none;text-decoration:underline}.danger{color:var(--red)}.square{padding:8px;min-height:36px}.btn .icon{width:17px;height:17px}.panel{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:20px}.section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}.section-head p{margin-top:4px}.stack{display:grid;gap:15px}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.between{justify-content:space-between}.full{width:100%}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.empty{text-align:center;padding:24px 10px;color:var(--sub)}.alert{padding:11px 13px;border-radius:10px;background:var(--warn);color:#69450e}.error{color:var(--red);font-size:13px;white-space:pre-line}.error:empty{display:none}.tag{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;padding:3px 9px;border-radius:20px;font-size:12px;font-weight:650;background:#edf2f7;color:var(--sub)}.tag::before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}.tag.ok{background:var(--light);color:#305982}.tag.wait{background:var(--warn);color:var(--amber)}
+    .login{display:grid;grid-template-columns:1.15fr .85fr;gap:0;padding-top:clamp(32px,8vh,83px);min-height:570px}.login-cover{display:grid;align-content:space-between;min-height:440px;padding:36px;border-radius:22px 0 0 22px;background:var(--deep);color:white;position:relative;overflow:hidden}.login-cover h1{font-size:clamp(40px,7.5vw,72px);letter-spacing:-.08em}.login-cover p{color:#e2edf9;margin-top:12px}.cover-stamp{width:190px;height:135px;margin-left:auto;color:var(--cover-mark);display:grid;place-items:center;transform:rotate(-12deg);border:1px solid #a5c2e2;border-radius:20px;position:relative}.cover-stamp::after{content:"";position:absolute;inset:7px;border:1px dashed #a5c2e2;border-radius:15px}.cover-stamp .icon{width:58px;height:58px}.login-form{display:grid;align-content:center;gap:17px;border:1px solid var(--line);background:white;border-radius:0 22px 22px 0;padding:clamp(22px,5vw,45px)}.login-form h2{font-size:28px}.login-form .demo-logins{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:8px}.demo-logins>.row{gap:7px}.demo-logins .btn{font-size:12px;padding:7px 10px;min-height:34px}
+    .home-list{max-width:760px;margin:auto}
+    .home-hero{display:grid;grid-template-columns:minmax(0,1fr) 214px;gap:24px;align-items:center;padding:clamp(19px,4vw,34px);background:#e9f2fc;color:var(--ink);border:1px solid #d5e5f6;border-radius:15px 15px 0 0}
+    .hero-title{font-size:clamp(23px,4.5vw,34px);line-height:1.2;letter-spacing:-.04em;font-weight:750}
+    .hero-period{display:inline-flex;align-items:center;gap:7px;margin-top:12px;color:var(--sub);font-size:12px}
+    .hero-period .icon{width:15px;height:15px;color:var(--accent)}
+    .hero-progress{border-left:1px solid #cdddf0;padding:4px 0 4px 20px}
+    .hero-progress strong{font:bold clamp(26px,5vw,40px)/1 Arial;color:var(--accent)}
+    .hero-progress p{margin-top:4px;color:var(--sub)}
+    .hero-progress .progress{margin-top:8px}
+    .progress{height:6px;border-radius:12px;background:#d0e0f2;overflow:hidden}
+    .progress i{display:block;height:100%;background:#5783b4;border-radius:12px}
+    .home-grid{background:white;border:1px solid var(--line);border-top:0;border-radius:0 0 15px 15px;overflow:hidden}
+    .action{display:flex;align-items:center;gap:13px;text-align:left;width:100%;min-height:71px;padding:13px 19px;border:0;border-bottom:1px solid var(--line);background:white;color:var(--ink)}
+    .action:last-child{border-bottom:0}.action:hover,.action.highlight:hover{background:#eaf3fd}
+    .action:focus-visible{outline-offset:-3px}
+    .action.highlight{background:#f7faff}
+    .action-label{min-width:0;flex:1}.action-label strong{display:block;font-size:16px}.action-label small{display:block;margin-top:3px;color:var(--sub)}
+    .action-icon{display:grid;width:37px;height:37px;place-items:center;border-radius:10px;flex:none;color:var(--accent);background:var(--light)}
+    .highlight .action-icon{background:#dbeafb}.action>.icon{width:17px;height:17px;color:var(--quiet)}
+    label.field,.field{display:grid;gap:6px;align-content:start;font-weight:650}.field small{font-weight:400;color:var(--sub)}.field input,.field select,.field textarea,.input{width:100%;min-width:0;min-height:42px;border:1px solid #d1deec;border-radius:9px;background:white;padding:9px 11px}.input:disabled{background:#f1f5fa}.field textarea{resize:vertical;min-height:86px}.required{color:var(--red);font-weight:700}.inline-info{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;background:#f2f6fc;border-radius:12px;padding:13px 15px}.inline-info small{display:block;color:var(--sub);margin-bottom:3px}.inline-info strong{font-size:13px}.search{position:relative;min-width:0;flex:1}.search input{padding-left:35px}.search>.icon{position:absolute;left:11px;top:12px;width:17px;height:17px;color:var(--quiet);pointer-events:none}.controls{display:flex;align-items:flex-end;flex-wrap:wrap;gap:9px;margin-bottom:14px}.controls .search{min-width:175px}.controls>.field{flex:0 1 auto}.controls select{width:auto;max-width:100%}.control-label{font-size:12px;color:var(--sub)}.picker{position:relative}.choices{position:absolute;z-index:3;top:calc(100% + 4px);left:0;right:0;max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:10px;background:white;box-shadow:0 10px 25px #243f5d24;padding:4px}.choices[hidden]{display:none}.choice{display:flex;justify-content:space-between;gap:7px;width:100%;text-align:left;border:0;border-radius:7px;background:white;padding:10px}.choice:hover,.choice:focus{background:var(--light)}.choice small{color:var(--sub)}
+    .photo-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.photo{position:relative;display:block;aspect-ratio:1;min-width:0;border:1px solid var(--line);border-radius:10px;background:#e8f0fa;overflow:hidden}.photo img{display:block;width:100%;height:100%;object-fit:cover}.photo a{display:block;height:100%}.photo button{position:absolute;top:3px;right:3px;width:26px;height:26px;border:0;border-radius:50%;background:#192f45e6;color:white;padding:0}.photo button .icon{width:14px;height:14px}.photo-actions{margin-top:2px}.photo-actions .btn{border-style:dashed;color:var(--accent)}.literal{white-space:pre-wrap;overflow-wrap:anywhere}.submit-row{display:flex;justify-content:flex-end}.submit-row .btn{min-width:132px}.success{text-align:center;padding:30px 18px}.success-icon{display:grid;place-items:center;margin:0 auto 14px;background:var(--light);color:var(--accent);width:58px;height:58px;border-radius:50%}.success-icon .icon{width:29px;height:29px}.success .row{justify-content:center;margin-top:17px}
+    .group-label{display:flex;align-items:center;justify-content:space-between;gap:7px;margin:13px 0 6px}.group-label:first-child{margin-top:0}.task-list{border:1px solid var(--line);border-radius:12px;background:white;overflow:hidden}.task-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;text-align:left;width:100%;gap:11px;border:0;border-bottom:1px solid var(--line);background:white;padding:13px 14px}.task-row:last-child{border-bottom:0}.task-row:hover{background:#f4f8fc}.task-row:disabled{opacity:1}.task-row strong,.task-row small{display:block}.task-row small{color:var(--sub);margin-top:3px}.task-row .icon{width:16px;height:16px;color:var(--quiet)}
+    .tabs{display:inline-flex;gap:4px;background:#eaf0f7;padding:4px;border-radius:11px}.tabs button{border:0;border-radius:8px;background:none;color:var(--sub);padding:7px 15px;font-weight:650;white-space:nowrap}.tabs button[aria-pressed="true"]{background:white;color:var(--accent);box-shadow:0 1px 3px #23426317}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:11px 0}.metric{display:grid;align-content:center;gap:3px;min-height:82px;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:#f9fbfd}.metric:last-child{background:var(--light);border-color:#cddff3}.metric small{color:var(--sub)}.metric strong{font-size:clamp(23px,4.8vw,34px);line-height:1.05;letter-spacing:-.055em}.stat-panel .controls{margin-top:15px}.range-controls{display:flex;align-items:end;gap:8px;flex-wrap:wrap}.range-controls .field{flex:1 1 132px;max-width:180px}.range-controls input[type=number]{width:90px}.table-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:11px}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:middle}tr:last-child td{border-bottom:0}th{background:#f1f6fc;color:#3b5875;white-space:nowrap;font-size:12px;font-weight:700}th button{border:0;background:none;padding:0;font-weight:700;text-align:left;color:inherit}th button span{margin-left:4px;color:var(--accent)}.table-link{border:0;background:none;padding:0;text-align:left;text-decoration:underline;text-underline-offset:3px;color:var(--accent);font-weight:700}.channel-expand td{background:#f5f8fc;padding:0 12px}.expand-line{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:37px;border-bottom:1px solid var(--line)}.expand-line:last-child{border:0}.ratenum{font-weight:750}.table-count{margin-top:8px}.account-grid{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:11px;padding:12px 0;border-bottom:1px solid var(--line)}.account-grid:last-child{border-bottom:0}.account-grid p{margin-top:4px}.assignment-grid{display:grid;grid-template-columns:1fr 1fr auto;gap:7px;align-items:center;margin-top:7px}.assignment-grid .btn{min-height:38px}.file-label{position:relative;overflow:hidden}.file-label:focus-within{outline:3px solid #7da5cc;outline-offset:3px}.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.import-info{margin-top:8px}.toast:not(:empty){position:fixed;z-index:5;left:50%;top:12px;transform:translateX(-50%);min-width:150px;max-width:calc(100% - 28px);padding:10px 15px;text-align:center;color:white;background:var(--deep);border-radius:12px;box-shadow:0 5px 16px #1c355333}dialog{border:1px solid var(--line);border-radius:16px;width:min(430px,calc(100% - 28px));padding:20px;color:var(--ink)}dialog::backdrop{background:#142b43a0}dialog p{margin:10px 0 18px;color:var(--sub)}
+    @media(max-width:680px){.top-inner{min-height:58px;padding:8px 14px}.brand{font-size:18px}.brand-mark{width:29px;height:29px}.brand-mark .icon{width:17px;height:17px}.account-menu summary{gap:6px;min-height:40px;padding:6px 4px;font-size:12px}main{padding:22px 13px 38px}.page-head{margin-bottom:15px;align-items:flex-end}.page-head p{font-size:12px}.page-head .btn{font-size:12px;padding:7px 9px}.panel{padding:13px;border-radius:14px}.login{display:block;padding-top:27px;min-height:0}.login-cover{min-height:0;padding:22px;border-radius:15px 15px 0 0}.login-cover h1{font-size:38px}.login-cover p{font-size:12px}.cover-stamp{display:none}.login-form{border-radius:0 0 15px 15px;padding:19px}.login-form h2{font-size:24px}.home-hero{grid-template-columns:1fr;gap:11px}.hero-period{margin-top:8px}.hero-progress{border-left:0;border-top:1px solid #cdddf0;padding:9px 0 0}.hero-progress p{display:inline;margin-left:6px}.action{min-height:66px;padding:10px 14px;gap:10px}.action-label strong{font-size:15px}.action-label small{font-size:12px}.action-icon{width:34px;height:34px}.action-icon .icon{width:19px;height:19px}.inline-info{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px}.inline-info>div:first-child{grid-column:1/-1}.controls .search{flex-basis:100%}.controls .field select{font-size:13px}.photo-grid{gap:5px}.task-row{padding:10px;gap:6px}.task-row strong{font-size:13px}.task-row small{font-size:11px}.tag{font-size:11px;padding:2px 6px}.metrics{gap:5px}.metric{padding:8px;min-height:66px}.metric small{font-size:11px}th,td{padding:8px 6px;font-size:12px}.tabs button{padding:6px 10px}.range-controls .field{max-width:none}.stat-panel .task-choice{width:100%}.account-grid{grid-template-columns:1fr}.account-grid .row{gap:5px}.account-grid .btn{min-height:30px;font-size:11px;padding:4px 9px}.assignment-grid{grid-template-columns:1fr 1fr auto;gap:4px}.assignment-grid input{padding:7px;font-size:12px}.two{gap:8px}.submit-row .btn{width:100%}}
+  </style>
+</head>
+<body>
+  <header class="top"><div class="top-inner" id="top"></div></header>
+  <main id="app"></main>
+  <div id="toast" class="toast" role="status"></div>
+  <dialog id="confirm"><form method="dialog"><h2 id="confirm-title"></h2><p id="confirm-copy"></p><div class="row" style="justify-content:flex-end"><button class="btn" value="cancel">取消</button><button class="btn primary" value="ok">确认</button></div></form></dialog>
+  <dialog id="photo-dialog" style="width:min(700px,calc(100% - 28px))"><form method="dialog"><div class="section-head"><h2>培训照片</h2><button class="btn" value="close">关闭</button></div><img id="photo-large" alt="培训照片" style="display:block;max-width:100%;max-height:70vh;margin:auto;object-fit:contain"></form></dialog>
+  <dialog id="password-dialog" aria-labelledby="password-title">
+    <form class="stack" id="password-form">
+      <h2 id="password-title">修改密码</h2>
+      <label class="field">当前密码<input type="password" name="current" autocomplete="current-password" required></label>
+      <div class="field"><label for="new-password">新密码</label><input id="new-password" type="password" name="next" autocomplete="new-password" minlength="6" aria-describedby="password-hint" required><small id="password-hint">至少 6 位</small></div>
+      <label class="field">确认新密码<input type="password" name="repeat" autocomplete="new-password" required></label>
+      <div class="error" id="password-error" role="alert"></div>
+      <div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-action="cancel-password">取消</button><button class="btn primary" type="submit">保存密码</button></div>
+    </form>
+  </dialog>
+  <script>
+  // 交互原型，演示数据保存在当前页面内存中。
+  'use strict';
+  const app = document.querySelector('#app');
+  const paths = {
+    check:'M5 12l4 4L19 6', left:'m15 18-6-6 6-6', right:'m9 18 6-6-6-6', chevron:'m6 9 6 6 6-6',
+    list:'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
+    camera:'M3 7h4l2-3h6l2 3h4v13H3z M15.5 13.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
+    chart:'M4 4v16h16M8 15v-3m5 3V8m5 7V5', sliders:'M4 7h16M4 17h16m-11-13v6m6 4v6',
+    cal:'M4 6h16v14H4z M4 10h16M8 4v4m8-4v4', search:'M15 10a5 5 0 1 1-10 0 5 5 0 0 1 10 0Zm-1.5 3.5 5 5',
+    image:'M3 4h18v16H3z M3 16l5-5 4 4 3-3 6 6 M15 8h.01',
+    down:'M12 4v11m-4-4 4 4 4-4M4 16v4h16v-4', plus:'M12 5v14M5 12h14', close:'m6 6 12 12M18 6 6 18',
+    stamp:'M6 20h12M4 16h16v-2l-4-2V8a4 4 0 0 0-8 0v4l-4 2z'
+  };
+  const icon = name => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
+  const safe = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);
+  const byId = id => document.getElementById(id);
+  const matches = (q, ...values) => values.some(value => value.toLowerCase().includes(q.trim().toLowerCase()));
+  const calendar = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Shanghai', year:'numeric', month:'2-digit', day:'2-digit'});
+  const clock = new Intl.DateTimeFormat('zh-CN', {timeZone:'Asia/Shanghai', hour:'2-digit', minute:'2-digit', hour12:false});
+  const timestamp = date => `${calendar.format(date)} ${clock.format(date)}`;
+  const today = () => calendar.format(new Date());
+  const offset = (days, base = Date.now()) => calendar.format(new Date(base + days * 86400000));
+  const channels = ['华夏基金','易方达基金','南方基金','嘉实基金','广发基金','汇添富基金','富国基金','博时基金','招商基金','工银瑞信基金','华安基金','中欧基金'];
+  const districts = [
+    ['浦东','陆家嘴','张江','世纪大道','金桥','川沙','临港','北蔡','唐镇','外高桥'],
+    ['黄浦','人民广场','外滩','淮海路','老西门','新天地','瑞金路','董家渡','豫园','五里桥'],
+    ['徐汇','徐家汇','漕河泾','田林','龙华','衡山路','康健','斜土路','上海南站','徐汇滨江'],
+    ['静安','南京西路','静安寺','大宁','彭浦','延平路','苏河湾','临汾路','昌平路','曹家渡'],
+    ['长宁','虹桥','中山公园','古北','天山路','仙霞路','北新泾','江苏路','新华路','虹梅路'],
+    ['虹口','北外滩','四平路','四川北路','凉城','曲阳','临平路','江湾镇','广中路','大柏树'],
+    ['杨浦','五角场','大学路','新江湾城','鞍山路','控江路','长阳路','殷行','政立路','延吉路'],
+    ['普陀','长寿路','曹杨','真如','长风','武宁路','万里','桃浦','甘泉路','宜川路'],
+    ['闵行','莘庄','七宝','浦江','颛桥','吴泾','航华','江川路','梅陇','马桥'],
+    ['宝山','顾村','大场','淞南','月浦','罗店','杨行','友谊路','吴淞','高境'],
+    ['嘉定','南翔','安亭','菊园','江桥','马陆','封浜','外冈','徐行','嘉定新城'],
+    ['松江','松江新城','九亭','泗泾','新桥','车墩','佘山','洞泾','叶榭','小昆山']
+  ];
+  const branches = districts.flatMap(([district, ...names], area) => [district,...names].map((name, i) => ({
+    code:`B${String(area * 10 + i + 1).padStart(3,'0')}`, name:`${name}支行`, district
+  })));
+  const branchByCode = new Map(branches.map(branch => [branch.code, branch]));
+  const branchName = code => branchByCode.get(code).name;
+  const demoAccounts = {channel:'13800000001',admin:'13900000000'};
+  let personSeq = 30, taskSeq = 4;
+  let accounts = [
+    {id:1, name:'李造极', phone:demoAccounts.channel, password:'123456', channel:channels[0], role:'channel', active:true},
+    {id:2, name:'周宁', phone:demoAccounts.admin, password:'123456', channel:channels[0], role:'admin', active:true},
+    ...channels.slice(1).map((channel,i) => ({id:i+3, name:['林嘉','许博','顾妍','张晨','宋宁','白露','邹敏','乔安','程远','蒋文','何青'][i], phone:`138000000${String(i+2).padStart(2,'0')}`, password:'123456', channel, role:'channel', active:true}))
+  ];
+  function samplePhoto() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 640; canvas.height = 440;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#e4edf7'; ctx.fillRect(0,0,640,440);
+    ctx.fillStyle = '#305982'; ctx.fillRect(96,56,448,254);
+    ctx.fillStyle = '#dbeafb'; ctx.font = 'bold 41px Microsoft YaHei, sans-serif'; ctx.fillText('支行培训', 233, 154);
+    ctx.font = '24px Microsoft YaHei, sans-serif'; ctx.fillText('演示照片占位', 246, 203);
+    ctx.fillStyle = '#8499ae';
+    for (const x of [80,198,321,442,565]) {
+      ctx.beginPath(); ctx.arc(x,337,22,0,Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(x-40,366,80,71,16); ctx.fill();
+    }
+    return canvas.toDataURL('image/png');
+  }
+  const seededPhoto = samplePhoto();
+  function seedAssignment(branch, i, covered, day) {
+    const assignee = accounts[Math.floor(i/10) === 0 ? 0 : Math.floor(i/10) + 1];
+    const channel = channels[Math.floor(i/10)];
+    const record = covered ? {channel, person:assignee.name, time:`${offset(day)} ${i%2 ? '14:20' : '10:35'}`, photos:[seededPhoto], note:i % 2 ? '完成基金产品与客户常见问题培训。' : '完成基金投教与客户沟通专题培训。'} : null;
+    return {code:branch.code, channel, record};
+  }
+  let tasks = [
+    {id:1, title:'四季度支行培训', start:offset(-8), end:offset(13), assignments:branches.map((b,i) => seedAssignment(b,i, i%10 < [6,9,7,4,5,8,5,6,3,7,6,4][Math.floor(i/10)],-i%5-1))},
+    {id:2, title:'基金定投专题培训', start:offset(-1), end:offset(21), assignments:branches.slice(4,15).map((b,i) => seedAssignment(b,i,i<2,-1))},
+    {id:3, title:'支行投教专题培训', start:offset(-51), end:offset(-18), assignments:branches.slice(0,6).map((b,i) => seedAssignment(b,i,i<4,-32))}
+  ];
+  let session = null, page = 'login', form = null, detail = null, editTask = null, editPerson = null, toastTime;
+  let tab = 'people';
+  const filters = {q:'', status:'', activity:''};
+  const report = {taskId:1, view:'branch', q:'', status:'', channel:'', min:'', max:'', from:'', to:'', order:'name', dir:1, expanded:new Set()};
+  const navButton = (where, label, cls='') => `<button class="btn ${cls}" type="button" data-go="${where}">${label}</button>`;
+  const statusTag = checked => `<span class="tag ${checked ? 'ok' : 'wait'}">${checked ? '已打卡' : '未打卡'}</span>`;
+  const taskStatus = task => task.end < today() ? 'expired' : task.start > today() ? 'upcoming' : 'active';
+  const activityLabel = {active:'有效任务', expired:'过期任务', upcoming:'未开始'};
+  const period = task => `${task.start} 至 ${task.end}`;
+  const owned = task => task.assignments.filter(item => item.channel === session.channel);
+  const pending = task => taskStatus(task) === 'active' ? owned(task).filter(item => !item.record) : [];
+  const percent = (done,total) => total ? Math.round(done/total*1000)/10 : 0;
+  const taskFor = id => tasks.find(task => task.id === Number(id));
+  const search = (id, placeholder, value='') => `<div class="search">${icon('search')}<input class="input" type="search" id="${id}" aria-label="${placeholder}" placeholder="${placeholder}" value="${safe(value)}" autocomplete="off"></div>`;
+  const select = (id, label, list, value) => `<label class="field"><span class="control-label">${label}</span><select id="${id}">${list.map(([key,name])=> `<option value="${safe(key)}" ${String(key)===String(value) ? 'selected' : ''}>${safe(name)}</option>`).join('')}</select></label>`;
+  const optsStatus = [['','全部'],['done','已打卡'],['open','未打卡']];
+  const backNames = {home:'返回首页',tasks:'返回打卡任务',stats:'返回打卡统计',manage:'返回管理配置'};
+  const pageHead = (title, description, backPage='home', aside='') => `<div class="page-head"><div><button class="btn ghost back" type="button" data-go="${backPage}">${icon('left')}${backNames[backPage]}</button><h1>${title}</h1>${description ? `<p>${description}</p>` : ''}</div>${aside}</div>`;
+  const brand = () => `<a class="brand" href="#" data-go="${session?'home':'login'}"><span class="brand-mark">${icon('stamp')}</span><strong>渠道打卡</strong></a>`;
+  function accountMenu() {
+    return `<details class="account-menu" id="account-menu"><summary><span>${safe(session.channel || '未绑定渠道')}</span><span class="account-separator" aria-hidden="true"></span><span>${safe(session.name)}</span>${icon('chevron')}</summary><div class="account-dropdown"><button type="button" data-action="change-password">修改密码</button><button type="button" data-action="logout">退出登录</button></div></details>`;
+  }
+  function message(text) {
+    clearTimeout(toastTime);
+    byId('toast').textContent = text;
+    toastTime = setTimeout(() => {byId('toast').textContent = '';}, 2750);
+  }
+  function render() {
+    byId('top').innerHTML = brand() + (session ? accountMenu() : '');
+    app.className = ['checkin','detail','success','taskEdit','personEdit'].includes(page) ? 'narrow' : '';
+    app.innerHTML = ({login:renderLogin, home:renderHome, tasks:renderTasks, checkin:renderCheckin, detail:renderDetail, success:renderSuccess, stats:renderStats, manage:renderManage, taskEdit:renderTaskEdit, personEdit:renderPersonEdit})[page]();
+    if (page==='tasks') updateTaskRows();
+    if (page==='stats') updateStats();
+    if (page==='checkin') updatePhotos();
+  }
+  function go(next) {
+    if (!session && next!=='login') return;
+    if (['stats','manage','taskEdit','personEdit'].includes(next) && session?.role!=='admin') return;
+    if (page==='checkin' && next!=='checkin' && next!=='success') {
+      form.photos.forEach(url => URL.revokeObjectURL(url));
+      form = null;
+    }
+    page = next;
+    render();
+    window.scrollTo(0,0);
+  }
+  function renderLogin() {
+    return `<section class="login"><div class="login-cover"><div><h1>支行培训</h1><p>提交培训记录，查看任务覆盖进度。</p></div><div class="cover-stamp" aria-hidden="true">${icon('stamp')}</div></div><form class="login-form" id="login-form"><div><h2>账号登录</h2><p class="muted small">使用管理端开通的账号</p></div><label class="field">账号<input name="phone" placeholder="请输入手机号" type="tel" inputmode="numeric" autocomplete="username" required></label><label class="field">密码<input name="password" placeholder="请输入密码" type="password" autocomplete="current-password" required></label><div class="error" id="login-error" role="alert"></div><button class="btn primary full" type="submit">登录</button><div class="demo-logins"><small class="muted">填入演示账号</small><div class="row"><button class="btn" type="button" data-demo="channel">渠道人员</button><button class="btn" type="button" data-demo="admin">管理员</button></div></div></form></section>`;
+  }
+  function renderHome() {
+    const task = tasks.find(t => taskStatus(t)==='active' && owned(t).length);
+    const items = task ? owned(task) : [];
+    const done = items.filter(item => item.record).length;
+    const progress = percent(done,items.length);
+    const hero = `<section class="home-hero"><div><h1 class="hero-title">${safe(task?.title || '暂无有效打卡任务')}</h1>${task ? `<span class="hero-period">${icon('cal')}${period(task)}</span>` : ''}</div>${task ? `<div class="hero-progress"><strong>${done}<span class="small"> / ${items.length}</span></strong><p class="small">负责支行已打卡</p><div class="progress" role="progressbar" aria-label="支行打卡进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}"><i style="width:${progress}%"></i></div></div>` : ''}</section>`;
+    const actions = [['start','camera','马上打卡','选择支行并上传培训照片'],['tasks','list','打卡任务','查看负责支行和完成状态']];
+    if (session.role==='admin') actions.push(['stats','chart','打卡统计','按支行或渠道看覆盖率'],['manage','sliders','管理配置','管理人员和安排任务']);
+    const actionsHtml = `<div class="home-grid">${actions.map(([where, glyph, label, description]) => `<button type="button" data-go="${where}" class="action ${where==='start'?'highlight':''}"><span class="action-icon">${icon(glyph)}</span><span class="action-label"><strong>${label}</strong><small>${description}</small></span>${icon('right')}</button>`).join('')}</div>`;
+    return `<div class="home-list">${hero}${actionsHtml}</div>`;
+  }
+  function renderTasks() {
+    return `${pageHead('打卡任务','查看本渠道负责的支行及打卡进度。')}<section class="panel"><div class="controls">${search('task-search','搜索支行名称或编号',filters.q)}${select('task-status','打卡状态',optsStatus,filters.status)}${select('task-activity','任务状态',[['','全部'],['active','有效任务'],['expired','过期任务'],['upcoming','未开始']],filters.activity)}</div><div id="task-rows"></div></section>`;
+  }
+  function updateTaskRows() {
+    const groups = tasks.map(task => ({task, items:owned(task).filter(a => matches(filters.q,branchName(a.code),a.code) && (!filters.status || Boolean(a.record)===(filters.status==='done')))}))
+      .filter(({task,items}) => items.length && (!filters.activity || taskStatus(task)===filters.activity));
+    byId('task-rows').innerHTML = groups.map(({task, items}) => `<div class="group-label"><div><h3>${safe(task.title)}</h3><p class="muted small">截止 ${task.end} · ${items.length} 家</p></div><span class="tag ${taskStatus(task)==='active'?'ok':''}">${activityLabel[taskStatus(task)]}</span></div><div class="task-list">${items.map(a => {
+      const click = a.record ? `data-detail="${task.id}:${a.code}"` : taskStatus(task)==='active' ? `data-start="${task.id}:${a.code}"` : 'disabled';
+      return `<button class="task-row" ${click} type="button"><span><strong>${safe(branchName(a.code))}</strong><small>${a.record ? `${a.record.time} · ${safe(a.record.person)}` : `截止 ${task.end}`}</small></span>${statusTag(a.record)}${click==='disabled' ? '<span></span>' : icon('right')}</button>`;
+    }).join('')}</div>`).join('') || '<div class="empty">没有符合条件的打卡任务</div>';
+  }
+  function start(taskId, code='') {
+    const available = tasks.filter(task => pending(task).length);
+    const task = taskId ? taskFor(taskId) : available[0];
+    if (page==='checkin') form.photos.forEach(url => URL.revokeObjectURL(url));
+    form = {taskId:task?.id, code, note:'', photos:[]};
+    go('checkin');
+  }
+  function infoFields(time,channel,person) {
+    return `<div class="inline-info"><div><small>打卡时间</small><strong class="mono">${safe(time)}</strong></div><div><small>打卡渠道</small><strong>${safe(channel || '未绑定渠道')}</strong></div><div><small>打卡人</small><strong>${safe(person)}</strong></div></div>`;
+  }
+  function renderCheckin() {
+    const available = tasks.filter(task => pending(task).length);
+    const task = taskFor(form.taskId);
+    if (!available.length || !task) return `${pageHead('马上打卡','', 'home')}<div class="panel empty"><p>${session.channel ? '暂无可打卡的支行。' : '当前账号未绑定渠道。'}</p>${navButton('tasks','查看打卡任务','ghost')}</div>`;
+    return `${pageHead('马上打卡','记录本次支行培训。')}<form class="panel stack" id="checkin-form">${infoFields(`${timestamp(new Date())}（提交时记录）`,session.channel,session.name)}
+      ${select('checkin-task','打卡任务',available.map(t => [t.id,t.title]),task.id)}
+      <div class="field"><label for="branch-picker">分支行 <span class="required">*</span></label><div class="picker"><input class="input" id="branch-picker" type="search" role="combobox" aria-expanded="false" aria-controls="branch-choices" autocomplete="off" placeholder="选择或搜索支行" value="${form.code ? safe(branchName(form.code)) : ''}"><div id="branch-choices" class="choices" aria-label="可打卡支行" hidden></div></div><small>搜索本任务中由你所在渠道负责的支行</small></div>
+      <div class="field"><label>培训照片 <span class="required">*</span> <small id="photo-count" aria-live="polite"></small></label><div id="photo-grid" class="photo-grid"></div><div class="row photo-actions"><label class="btn file-label" id="take-label">${icon('camera')}拍照<input class="visually-hidden" type="file" id="camera-input" accept="image/*" capture="environment" aria-label="拍照"></label><label class="btn file-label" id="album-label">${icon('image')}从相册选<input class="visually-hidden" type="file" id="file-input" accept="image/*" multiple aria-label="从相册选"></label></div></div>
+      <label class="field">备注 <small>选填</small><textarea id="checkin-note" maxlength="500" placeholder="可填写培训主题或现场情况">${safe(form.note)}</textarea></label><div class="error" id="checkin-error" role="alert"></div><div class="submit-row"><button class="btn primary" type="submit">提交打卡</button></div></form>`;
+  }
+  function updatePicker(query='') {
+    const list = byId('branch-choices');
+    if (!list) return;
+    const items = pending(taskFor(form.taskId)).filter(a => matches(query,branchName(a.code),a.code));
+    list.innerHTML = items.map(a => `<button class="choice" type="button" data-branch="${a.code}"><strong>${safe(branchName(a.code))}</strong><small>${a.code} · ${safe(branchByCode.get(a.code).district)}</small></button>`).join('') || '<div class="empty">没有符合条件的支行</div>';
+    list.hidden = false;
+    byId('branch-picker').setAttribute('aria-expanded','true');
+  }
+  function closePicker() {
+    const list = byId('branch-choices');
+    if (!list) return;
+    list.hidden = true;
+    byId('branch-picker').setAttribute('aria-expanded','false');
+  }
+  function photosHtml(photos, editable) {
+    return photos.map((url,i) => `<div class="photo">${editable ? `<img src="${safe(url)}" alt="培训照片 ${i+1}"><button type="button" data-remove-photo="${i}" aria-label="移除照片 ${i+1}">${icon('close')}</button>` : `<a href="${safe(url)}" target="_blank" rel="noopener" data-photo="${i}" aria-label="查看培训照片 ${i+1}"><img src="${safe(url)}" alt="培训照片 ${i+1}"></a>`}</div>`).join('');
+  }
+  function updatePhotos() {
+    if (!byId('photo-grid')) return;
+    byId('photo-grid').innerHTML = photosHtml(form.photos,true);
+    byId('photo-grid').hidden = !form.photos.length;
+    byId('photo-count').textContent = `（${form.photos.length}/5）`;
+    byId('camera-input').disabled = byId('file-input').disabled = form.photos.length===5;
+  }
+  function renderDetail() {
+    const {task,a} = detail;
+    const record = a.record;
+    return `${pageHead('打卡详情',`${safe(task.title)} · ${safe(branchName(a.code))}`,detail.back || 'tasks',statusTag(true))}<section class="panel stack">${infoFields(record.time,record.channel,record.person)}<div><h3>分支行</h3><p class="muted">${safe(branchName(a.code))} · ${a.code}</p></div><div class="stack"><h3>培训照片</h3><div class="photo-grid">${photosHtml(record.photos,false)}</div></div><div><h3>备注</h3><p class="muted literal">${safe(record.note || '未填写')}</p></div></section>`;
+  }
+  function renderSuccess() {
+    return `<section class="panel success"><div class="success-icon">${icon('check')}</div><h1>打卡成功</h1><p class="muted">${safe(detail.task.title)} · ${safe(branchName(detail.a.code))}</p><div class="row">${navButton('tasks','返回打卡任务','primary')}${navButton('detail','查看本次记录')}</div></section>`;
+  }
+  function inRange(a) {
+    if (!a.record) return false;
+    const date = a.record.time.slice(0,10);
+    return (!report.from || date >= report.from) && (!report.to || date <= report.to);
+  }
+  function reportData() {
+    const task = taskFor(report.taskId) || tasks[0];
+    const assignments = task.assignments;
+    const total = assignments.length;
+    const done = assignments.filter(inRange).length;
+    const groups = new Map();
+    const detailRows = assignments.map(a => {
+      const row = {name:branchName(a.code), channel:a.channel, checked:inRange(a), code:a.code, actual:a.record};
+      if (!groups.has(a.channel)) groups.set(a.channel,[]);
+      groups.get(a.channel).push(row);
+      return row;
+    });
+    const groupsForReport = [...groups].map(([name, items]) => {
+      const done = items.filter(a => a.checked).length;
+      return {name, total:items.length, done, rate:percent(done,items.length), items};
+    });
+    const foundBranches = detailRows.filter(item => matches(report.q,item.name,item.channel,item.code) && (!report.status || item.checked===(report.status==='done')));
+    const foundChannels = groupsForReport.filter(group => (!report.channel || group.name===report.channel) && (matches(report.q,group.name) || group.items.some(item => matches(report.q,item.name,item.code))) && (report.min==='' || group.rate>=Number(report.min)) && (report.max==='' || group.rate<=Number(report.max)));
+    const rows = report.view==='branch' ? foundBranches : foundChannels;
+    rows.sort((a,b) => {
+      const field = report.order;
+      const compare = typeof a[field]==='string' ? a[field].localeCompare(b[field],'zh-Hans-CN') : Number(a[field])-Number(b[field]);
+      return compare*report.dir || a.name.localeCompare(b.name,'zh-Hans-CN');
+    });
+    return {task,total,done,rate:percent(done,total),groups:[...groups.keys()],rows};
+  }
+  function dateField(id,label,value) {
+    return `<label class="field"><span class="control-label">${label}</span><input type="date" id="${id}" value="${value}"></label>`;
+  }
+  function numberField(id,label,value) {
+    return `<label class="field"><span class="control-label">${label}</span><input type="number" id="${id}" min="0" max="100" step="0.1" inputmode="decimal" placeholder="${id==='rate-min'?'0':'100'}" value="${safe(value)}"></label>`;
+  }
+  function renderStats() {
+    const data = reportData();
+    const branchView = report.view==='branch';
+    return `${pageHead('打卡统计','按任务查看培训覆盖进度。','home',`<button type="button" class="btn" data-action="export">${icon('down')}导出图片</button>`)}
+      <section class="panel stat-panel"><div class="section-head row between"><div class="task-choice">${select('report-task','统计任务',tasks.map(t => [t.id,t.title]),data.task.id)}</div><div class="tabs" aria-label="统计视图"><button type="button" data-report="branch" aria-pressed="${branchView}">支行视图</button><button type="button" data-report="channel" aria-pressed="${!branchView}">渠道视图</button></div></div>
+      <div class="range-controls">${dateField('report-from','打卡起始日期',report.from)}${dateField('report-to','打卡结束日期',report.to)}<button type="button" class="btn ghost" data-action="clear-dates">清除日期</button></div>
+      <div class="error" id="report-error" role="alert"></div><div id="metrics"></div>
+      <div class="controls">${search('report-search',branchView?'搜索支行或渠道':'搜索渠道或支行',report.q)}
+      ${branchView ? select('report-status','打卡状态',optsStatus,report.status) : select('report-channel','渠道',[['','全部渠道'],...data.groups.map(c => [c,c])],report.channel)+numberField('rate-min','覆盖率下限 %',report.min)+numberField('rate-max','覆盖率上限 %',report.max)}</div><div id="report-table"></div></section>`;
+  }
+  const branchCols = [['name','支行'],['channel','归属渠道'],['checked','打卡状态']];
+  const channelCols = [['name','渠道'],['total','负责支行数'],['done','已打卡支行数'],['rate','覆盖率']];
+  function headCell([key,label]) {
+    const selected = report.order===key;
+    return `<th scope="col"${selected ? ` aria-sort="${report.dir===1?'ascending':'descending'}"` : ''}><button type="button" data-sort="${key}">${label}<span aria-hidden="true">${selected ? (report.dir===1?'↑':'↓') : '↕'}</span></button></th>`;
+  }
+  function updateStats() {
+    const {task,total,done,rate,rows} = reportData();
+    const branchView = report.view==='branch';
+    const invalidDate = report.from && report.to && report.from > report.to;
+    const invalidRate = !branchView && (report.min!=='' && (Number(report.min)<0 || Number(report.min)>100) || report.max!=='' && (Number(report.max)<0 || Number(report.max)>100) || report.min!=='' && report.max!=='' && Number(report.min)>Number(report.max));
+    byId('report-error').textContent = invalidDate ? '结束日期需在起始日期当天或之后。' : invalidRate ? '覆盖率范围需在 0%～100% 内，且下限不大于上限。' : '';
+    document.querySelector('[data-action="clear-dates"]').hidden = !report.from && !report.to;
+    document.querySelector('[data-action="export"]').disabled = Boolean(invalidDate || invalidRate);
+    byId('metrics').innerHTML = invalidDate ? '' : `<div class="metrics">${[['支行总数',total],['已打卡支行数',done],['打卡率',`${rate}%`]].map(([label,value]) => `<div class="metric"><small>${label}</small><strong>${value}</strong></div>`).join('')}</div><p class="muted small">总数按整个任务计算，已打卡按所选日期统计。</p>`;
+    if (invalidDate || invalidRate) { byId('report-table').innerHTML = ''; return; }
+    const cols = branchView ? branchCols : channelCols;
+    const body = branchView ? rows.map(item => `<tr><td>${item.checked ? `<button class="table-link" type="button" data-detail="${task.id}:${item.code}">${safe(item.name)}</button>` : `<strong>${safe(item.name)}</strong>`}</td><td>${safe(item.channel)}</td><td>${statusTag(item.checked)}</td></tr>`) : rows.map(group => {
+      const open = report.expanded.has(group.name);
+      const main = `<tr><td><button class="table-link" type="button" data-expand="${safe(group.name)}" aria-expanded="${open}">${open ? '−' : '+'} ${safe(group.name)}</button></td><td class="mono">${group.total}</td><td class="mono">${group.done}</td><td class="ratenum">${group.rate}%</td></tr>`;
+      if (!open) return main;
+      return main+`<tr class="channel-expand"><td colspan="4">${group.items.map(a => `<div class="expand-line">${a.checked ? `<button class="table-link" type="button" data-detail="${task.id}:${a.code}">${safe(a.name)}</button>` : `<span>${safe(a.name)}</span>`}${statusTag(a.checked)}</div>`).join('')}</td></tr>`;
+    });
+    byId('report-table').innerHTML = `<div class="table-scroll"><table><thead><tr>${cols.map(headCell).join('')}</tr></thead><tbody>${body.join('') || `<tr><td colspan="${cols.length}" class="empty">没有符合筛选条件的记录</td></tr>`}</tbody></table></div><p class="small muted table-count">${branchView ? '支行':'渠道'} · 共 ${rows.length} 条</p>`;
+  }
+  function saveDownload(url, name) {
+    const link = document.createElement('a');
+    link.href = url; link.download = name;
+    document.body.append(link); link.click(); link.remove();
+  }
+  function exportReport() {
+    const {task,total,done,rate,rows} = reportData();
+    const branchView = report.view==='branch';
+    const cols = branchView ? branchCols : channelCols;
+    const lines = rows.flatMap(r => branchView ? [[r.name,r.channel,r.checked?'已打卡':'未打卡']] : [[r.name,r.total,r.done,`${r.rate}%`], ...(report.expanded.has(r.name) ? r.items.map(item => [`　${item.name}`,'',item.checked?'已打卡':'未打卡','']) : [])]);
+    const clipping = [report.q && `搜索 ${report.q}`,branchView && report.status && (report.status==='done'?'已打卡':'未打卡'),!branchView && report.channel,!branchView && (report.min || report.max) && `覆盖率 ${report.min || 0}%～${report.max || 100}%`].filter(Boolean).join(' · ');
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024; canvas.height = 255 + Math.max(1,lines.length)*34;
+    const ctx = canvas.getContext('2d');
+    const text = (value,x,y,size=16,color='#192f45',weight='normal',max=350) => {
+      ctx.fillStyle=color; ctx.font=`${weight} ${size}px Microsoft YaHei, PingFang SC, sans-serif`;
+      ctx.fillText(String(value),x,y,max);
+    };
+    ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,1024,canvas.height);
+    ctx.fillStyle='#e9f2fc'; ctx.fillRect(0,0,1024,94);
+    text(`${task.title} · ${branchView?'支行视图':'渠道视图'}`,28,40,29,'#192f45','bold',960);
+    text('渠道打卡',28,70,15,'#4b6179');
+    text(`打卡日期  ${report.from || '不限'} 至 ${report.to || '不限'}     |     支行总数 ${total}    已打卡 ${done}    打卡率 ${rate}%`,28,126,18,'#305f92','bold',960);
+    text(clipping ? `当前筛选  ${clipping}` : '当前筛选  全部',28,157,15,'#4b6179','normal',960);
+    const columns = branchView ? [28,417,745] : [28,420,635,841];
+    ctx.fillStyle='#e8f1fc'; ctx.fillRect(20,174,984,40);
+    cols.forEach(([,label], i) => text(label,columns[i],199,16,'#305f92','bold'));
+    if (!lines.length) text('没有符合筛选条件的记录',28,242,16,'#4b6179');
+    lines.forEach((line, i) => {
+      const y=214+i*34;
+      if (i%2===0) {ctx.fillStyle='#f4f8fc'; ctx.fillRect(20,y,984,34);}
+      line.forEach((value,j) => text(value,columns[j],y+23,16,'#192f45','normal',(columns[j+1] ?? 994)-columns[j]-12));
+    });
+    text(`导出时间 ${timestamp(new Date())}`,28,canvas.height-13,12,'#4b6179');
+    canvas.toBlob(blob => {
+      if (!blob) { message('图片导出失败'); return; }
+      const url = URL.createObjectURL(blob);
+      saveDownload(url,`渠道打卡-${task.title}-${branchView?'支行':'渠道'}-${today()}.png`);
+      setTimeout(() => URL.revokeObjectURL(url),30000);
+      message('已导出统计图片');
+    },'image/png');
+  }
+  function renderManage() {
+    const people = tab==='people';
+    return `${pageHead('管理配置','管理渠道账号与支行培训安排。')}<section class="panel"><div class="section-head row between"><div class="tabs" aria-label="管理配置"><button type="button" data-manage="people" aria-pressed="${people}">人员管理</button><button type="button" data-manage="tasks" aria-pressed="${!people}">任务安排</button></div><button class="btn primary" type="button" ${people ? 'data-person-edit="new"' : 'data-task-edit="new"'}>${icon('plus')}${people ? '创建账号' : '创建任务'}</button></div>${people ? accounts.map(p => `<div class="account-grid"><div><div class="row"><strong>${safe(p.name)}</strong><span class="tag ${p.active?'ok':''}">${p.active?'启用':'已停用'}</span>${p.role==='admin'?'<span class="small muted">管理员</span>':''}</div><p class="small muted">${safe(p.channel || '未绑定渠道')} · ${safe(p.phone)}</p></div><div class="row"><button class="btn" type="button" data-person-edit="${p.id}">编辑</button>${p.id!==session.id ? `<button class="btn" type="button" data-person-toggle="${p.id}">${p.active?'停用':'启用'}</button><button class="btn danger" type="button" data-person-delete="${p.id}">删除</button>`:''}</div></div>`).join('') : tasks.map(t => `<div class="account-grid"><div><div class="row"><strong>${safe(t.title)}</strong><span class="tag ${taskStatus(t)==='active'?'ok':''}">${activityLabel[taskStatus(t)]}</span></div><p class="small muted">${period(t)} · ${t.assignments.length} 家支行</p></div><button class="btn" type="button" data-task-edit="${t.id}">查看并修改</button></div>`).join('')}</section>`;
+  }
+  function startPerson(id) {
+    const p = accounts.find(p => p.id===Number(id));
+    editPerson = p ? {...p} : {name:'',channel:'',phone:'',password:'123456',role:'channel',active:true};
+    go('personEdit');
+  }
+  function renderPersonEdit() {
+    const p = editPerson;
+    return `${pageHead(p.id?'编辑账号':'创建账号','','manage')}<form class="panel stack" id="person-form"><div class="two"><label class="field">姓名 <input name="name" value="${safe(p.name)}" maxlength="30" required></label>${select('person-channel','渠道',[[ '',p.role==='admin'?'未绑定渠道':'请选择渠道'],...channels.map(c => [c,c])],p.channel)}</div><div class="two"><label class="field">账号（手机号）<input name="phone" type="tel" inputmode="numeric" pattern="1[0-9]{10}" value="${safe(p.phone)}" title="请输入 11 位手机号" required></label><label class="field">${p.id ? '重置密码' : '初始密码'}<input name="password" ${p.id ? 'placeholder="留空保持现有密码"' : 'required value="123456"'} type="text" minlength="6" autocomplete="off"></label></div><div class="error" id="person-error" role="alert"></div><div class="submit-row"><button class="btn primary" type="submit">${p.id?'保存修改':'创建账号'}</button></div></form>`;
+  }
+  function startTaskEdit(id) {
+    const t = taskFor(id);
+    editTask = t ? {...t, assignments:t.assignments.map(a=>({...a})), importInfo:'', query:''} : {title:'',start:today(),end:offset(14),assignments:[],importInfo:'',query:''};
+    go('taskEdit');
+  }
+  function assignmentRow(a,index) {
+    if (a.record) return `<div class="assignment-grid"><strong>${safe(branchName(a.code))} <small class="muted">${a.code}</small></strong><span>${safe(a.channel)}</span>${statusTag(true)}</div>`;
+    return `<div class="assignment-grid"><input class="input" list="branch-catalog" aria-label="支行编号 ${index+1}" placeholder="支行编号" value="${safe(a.code)}" data-field="code" data-index="${index}"><select class="input" aria-label="负责渠道 ${index+1}" data-field="channel" data-index="${index}"><option value="">选择渠道</option>${channels.map(c => `<option ${a.channel===c?'selected':''}>${safe(c)}</option>`).join('')}</select><button class="btn square danger" type="button" aria-label="移除分配 ${index+1}" data-remove-assignment="${index}">${icon('close')}</button></div>`;
+  }
+  function assignmentRows() {
+    const {assignments,query} = editTask;
+    return assignments.map((a,i) => matches(query,a.code,a.channel,branchByCode.get(a.code)?.name || '') || !a.code ? assignmentRow(a,i) : '').join('') || `<div class="empty">${query?'没有匹配的分配':'添加支行分配，或用 Excel 批量导入。'}</div>`;
+  }
+  function renderTaskEdit() {
+    const t = editTask;
+    return `${pageHead(t.id?'查看并修改任务':'创建任务','','manage')}<form class="panel stack" id="task-form"><label class="field">任务名称<input id="task-title" required maxlength="60" value="${safe(t.title)}" placeholder="例如：四季度支行培训"></label><div class="two">${dateField('task-start','开始日期',t.start)}${dateField('task-end','截止日期',t.end)}</div>
+      <div><div class="section-head"><div><h3>渠道与负责支行 <small class="muted" id="assignment-count">${t.assignments.length} 家</small></h3><p class="small muted">已打卡分配锁定。截止日期当天仍可打卡。</p></div><button class="btn" type="button" data-action="add-assignment">${icon('plus')}添加支行</button></div>
+      <div class="row"><label class="btn file-label">${icon('down')}导入 Excel<input class="visually-hidden" id="import-file" type="file" accept=".xlsx" aria-label="导入 Excel"></label><button class="btn ghost" type="button" data-action="template">下载导入模板</button></div><p class="small muted import-info">首个工作表须包含「渠道」「支行编号」。按编号新增或更新分配。</p><p class="small muted" id="import-info" aria-live="polite">${safe(t.importInfo)}</p></div>
+      ${search('assignment-search','搜索已分配的支行或渠道',t.query)}<datalist id="branch-catalog">${branches.map(b => `<option value="${b.code}" label="${safe(b.name)}">${safe(b.name)}</option>`).join('')}</datalist>
+      <div id="assignment-rows">${assignmentRows()}</div><div class="error" id="task-error" role="alert"></div><div class="submit-row"><button class="btn primary" type="submit" id="save-task">${t.id?'保存任务':'创建任务'}</button></div></form>`;
+  }
+  function updateAssignmentRows() {
+    byId('assignment-count').textContent = `${editTask.assignments.length} 家`;
+    byId('assignment-rows').innerHTML = assignmentRows();
+  }
+  const excelTemplate = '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';
+  async function readWorkbook(file) {
+    const data = new DataView(await file.arrayBuffer());
+    const bytes = new Uint8Array(data.buffer);
+    const u16 = i => data.getUint16(i,true);
+    const u32 = i => data.getUint32(i,true);
+    const decode = new TextDecoder('utf-8');
+    let endZip = data.byteLength-22;
+    const minZip = Math.max(0,endZip-65535);
+    while (endZip>=minZip && u32(endZip)!==0x06054b50) endZip--;
+    if (endZip<minZip) throw new Error('请选择有效的 .xlsx 工作簿。');
+    const members = new Map();
+    let cursor = u32(endZip+16);
+    for (let i=0;i<u16(endZip+10);i++) {
+      if (u32(cursor)!==0x02014b50) throw new Error('无法读取 Excel 文件目录。');
+      const len = u16(cursor+28);
+      const name = decode.decode(bytes.subarray(cursor+46,cursor+46+len));
+      members.set(name,{method:u16(cursor+10),size:u32(cursor+20),at:u32(cursor+42)});
+      cursor += 46 + len + u16(cursor+30) + u16(cursor+32);
+    }
+    async function xml(name) {
+      const m = members.get(name);
+      if (!m) throw new Error('Excel 文件缺少工作表或工作簿信息。');
+      const start = m.at + 30 + u16(m.at+26) + u16(m.at+28);
+      const piece = bytes.subarray(start,start+m.size);
+      if (![0,8].includes(m.method)) throw new Error('Excel 文件使用了无法读取的压缩格式。');
+      const unpacked = m.method===0 ? piece : await new Response(new Blob([piece]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+      const doc = new DOMParser().parseFromString(decode.decode(unpacked),'application/xml');
+      if (doc.querySelector('parsererror')) throw new Error('Excel 文件的工作表内容无法读取。');
+      return doc;
+    }
+    const book = await xml('xl/workbook.xml');
+    const sheet = book.getElementsByTagNameNS('*','sheet')[0];
+    const rel = await xml('xl/_rels/workbook.xml.rels');
+    const sheetId = sheet && [...sheet.attributes].find(attr => attr.localName==='id')?.value;
+    const target = [...rel.getElementsByTagNameNS('*','Relationship')].find(item => item.getAttribute('Id')===sheetId)?.getAttribute('Target');
+    if (!target) throw new Error('工作簿没有可导入的工作表。');
+    const location = new URL(target,'https://prototype.invalid/xl/workbook.xml').pathname.slice(1);
+    const table = await xml(location);
+    const texts = item => [...item.getElementsByTagNameNS('*','t')].map(t => t.textContent).join('');
+    const strings = members.has('xl/sharedStrings.xml') ? [...(await xml('xl/sharedStrings.xml')).getElementsByTagNameNS('*','si')].map(texts) : [];
+    return [...table.getElementsByTagNameNS('*','row')].map((row,i) => ({line:Number(row.getAttribute('r')) || i+1,cells:Object.fromEntries([...row.getElementsByTagNameNS('*','c')].map(c => {
+      const key = c.getAttribute('r')?.match(/^[A-Z]+/)?.[0];
+      const type = c.getAttribute('t');
+      const value = c.getElementsByTagNameNS('*','v')[0]?.textContent || '';
+      const text = type==='inlineStr' ? texts(c) : type==='s' ? strings[Number(value)] : value;
+      return [key,String(text ?? '').trim()];
+    }))}));
+  }
+  async function importAssignments(file, draft) {
+    if (!file) return;
+    byId('save-task').disabled = true;
+    byId('import-file').disabled = true;
+    byId('task-error').textContent = '';
+    try {
+      const rows = (await readWorkbook(file)).filter(r => Object.values(r.cells).some(Boolean));
+      if (page!=='taskEdit' || draft!==editTask) return;
+      const header = Object.entries(rows[0]?.cells || {});
+      const channelCol = header.find(([,value])=>value==='渠道')?.[0];
+      const branchCol = header.find(([,value])=>value==='支行编号')?.[0];
+      if (!channelCol || !branchCol) throw new Error('请参照模板，在首行写入「渠道」和「支行编号」。');
+      const incoming = new Map();
+      const errors = [];
+      for (const row of rows.slice(1)) {
+        const channel = row.cells[channelCol] || '';
+        const code = (row.cells[branchCol] || '').toUpperCase();
+        if (!code && !channel) continue;
+        const existing = draft.assignments.find(a=>a.code.toUpperCase()===code);
+        if (!branchByCode.has(code)) errors.push(`第 ${row.line} 行 · 支行编号 ${code || '为空'} ${code ? '不存在' : ''}`);
+        else if (!channels.includes(channel)) errors.push(`第 ${row.line} 行 · 渠道「${channel}」不在渠道清单中`);
+        else if (incoming.has(code)) errors.push(`第 ${row.line} 行 · 支行编号 ${code} 重复`);
+        else if (existing?.record && existing.channel!==channel) errors.push(`第 ${row.line} 行 · ${code} 已打卡，归属渠道已锁定`);
+        else incoming.set(code,channel);
+      }
+      if (errors.length) throw new Error(errors.slice(0,8).join('\n')+(errors.length>8 ? `\n另有 ${errors.length-8} 行错误` : ''));
+      if (!incoming.size) throw new Error('Excel 没有可导入的分配记录。');
+      let added=0, updated=0, same=0;
+      for (const [code,channel] of incoming) {
+        const existing = draft.assignments.find(a=>a.code.toUpperCase()===code);
+        if (!existing) {draft.assignments.push({code,channel,record:null}); added++;}
+        else if (existing.channel!==channel) {existing.channel=channel; existing.code=code; updated++;}
+        else same++;
+      }
+      draft.importInfo = `已读取 ${incoming.size} 条分配 · 新增 ${added} · 更新 ${updated} · 相同 ${same}，保存任务后生效。`;
+      byId('import-info').textContent = draft.importInfo;
+      updateAssignmentRows();
+      message('已导入分配，请保存任务');
+    } catch (error) {
+      if (page==='taskEdit' && draft===editTask) {
+        byId('task-error').textContent = error instanceof RangeError ? '无法读取此 Excel，请使用 .xlsx 模板。' : error.message;
+        byId('task-error').scrollIntoView({block:'nearest'});
+      }
+    } finally {
+      if (page==='taskEdit' && draft===editTask) {
+        byId('save-task').disabled = false;
+        byId('import-file').disabled = false;
+      }
+    }
+  }
+  function confirmAction(title,copy,then) {
+    const dialog = byId('confirm');
+    byId('confirm-title').textContent=title;
+    byId('confirm-copy').textContent=copy;
+    dialog.returnValue='cancel';
+    dialog.addEventListener('close',() => { if (dialog.returnValue==='ok') then(); },{once:true});
+    dialog.showModal();
+  }
+  const passwordDialog = byId('password-dialog');
+  passwordDialog.addEventListener('close', () => {
+    byId('password-form').reset();
+    byId('password-error').textContent = '';
+    byId('account-menu')?.querySelector('summary').focus();
+  });
+  function selectBranch(code) {
+    form.code=code;
+    byId('branch-picker').value=branchName(code);
+    byId('branch-picker').focus();
+    closePicker();
+    byId('checkin-error').textContent='';
+  }
+  document.addEventListener('focusin', event => {
+    if (event.target.id==='branch-picker') updatePicker(form.code ? '' : event.target.value);
+  });
+  document.addEventListener('click', event => {
+    const menu = byId('account-menu');
+    if (menu?.open && !menu.contains(event.target)) menu.open = false;
+    if (page==='checkin' && !event.target.closest('.picker')) closePicker();
+    if (event.target.id==='branch-picker') updatePicker(form.code ? '' : event.target.value);
+    const trigger = event.target.closest('button, a[data-go], a[data-photo]');
+    if (!trigger) return;
+    const d = trigger.dataset;
+    if (d.go) { event.preventDefault(); d.go==='start' ? start() : go(d.go); }
+    if (d.demo) {
+      const login = byId('login-form');
+      login.elements.phone.value=demoAccounts[d.demo];
+      login.elements.password.value='123456';
+      byId('login-error').textContent='';
+      login.querySelector('button[type="submit"]').focus();
+    }
+    if (d.start) {const [id,code]=d.start.split(':'); start(id,code);}
+    if (d.detail) {
+      const [id,code]=d.detail.split(':');
+      const task = taskFor(id);
+      const a = task.assignments.find(a => a.code===code);
+      if (a?.record && (session.role==='admin' || a.channel===session.channel)) {detail={task,a,back:page==='stats'?'stats':'tasks'}; go('detail');}
+    }
+    if (d.branch) selectBranch(d.branch);
+    if (d.removePhoto!==undefined) {
+      const [url] = form.photos.splice(Number(d.removePhoto),1);
+      URL.revokeObjectURL(url);
+      updatePhotos();
+    }
+    if (d.photo!==undefined) {
+      event.preventDefault();
+      byId('photo-large').src=detail.a.record.photos[Number(d.photo)];
+      byId('photo-dialog').showModal();
+    }
+    if (d.report) {
+      report.view=d.report; report.order='name'; report.dir=1;
+      render();
+    }
+    if (d.sort) {
+      report.dir=report.order===d.sort ? -report.dir : 1; report.order=d.sort;
+      updateStats();
+      document.querySelector(`[data-sort="${d.sort}"]`)?.focus({preventScroll:true});
+    }
+    if (d.expand) {
+      if (report.expanded.has(d.expand)) report.expanded.delete(d.expand); else report.expanded.add(d.expand);
+      updateStats();
+      [...document.querySelectorAll('[data-expand]')].find(el=>el.dataset.expand===d.expand)?.focus({preventScroll:true});
+    }
+    if (d.manage) {tab=d.manage; render();}
+    if (d.personEdit) startPerson(d.personEdit);
+    if (d.personToggle) {
+      const p = accounts.find(p => p.id===Number(d.personToggle));
+      p.active=!p.active;
+      render(); message(p.active?'账号已启用':'账号已停用');
+    }
+    if (d.personDelete) {
+      const p = accounts.find(p => p.id===Number(d.personDelete));
+      confirmAction('删除账号',`确认删除「${p.name}」的账号？该人员的历史打卡记录会保留。`,() => {
+        accounts=accounts.filter(a=>a.id!==p.id); render(); message('账号已删除');
+      });
+    }
+    if (d.taskEdit) startTaskEdit(d.taskEdit);
+    if (d.removeAssignment!==undefined) {
+      editTask.assignments.splice(Number(d.removeAssignment),1); updateAssignmentRows();
+    }
+    if (d.action==='logout') {
+      session=null; detail=null; tab='people';
+      Object.assign(filters,{q:'',status:'',activity:''});
+      go('login');
+    }
+    if (d.action==='change-password') {
+      menu.open = false;
+      passwordDialog.showModal();
+    }
+    if (d.action==='cancel-password') passwordDialog.close();
+    if (d.action==='clear-dates') {report.from=''; report.to=''; render();}
+    if (d.action==='export') exportReport();
+    if (d.action==='add-assignment') {
+      editTask.assignments.push({code:'',channel:'',record:null});
+      updateAssignmentRows();
+      document.querySelector(`[data-field="code"][data-index="${editTask.assignments.length-1}"]`)?.focus();
+    }
+    if (d.action==='template') saveDownload(`data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${excelTemplate}`,'渠道打卡-任务导入模板.xlsx');
+  });
+  document.addEventListener('keydown', event => {
+    const menu = byId('account-menu');
+    if (event.key==='Escape' && menu?.open) {
+      menu.open = false;
+      menu.querySelector('summary').focus();
+    }
+    if (event.target.id==='branch-picker' && event.key==='Enter' && !byId('branch-choices').hidden) {
+      event.preventDefault();
+      const first = byId('branch-choices').querySelector('button');
+      if (first) selectBranch(first.dataset.branch);
+    }
+    if (event.target.id==='branch-picker' && event.key==='ArrowDown') {
+      event.preventDefault();
+      if (byId('branch-choices').hidden) updatePicker(form.code ? '' : event.target.value);
+      byId('branch-choices').querySelector('button')?.focus();
+    }
+    if (event.key==='Escape' && event.target.closest('.picker')) {closePicker(); byId('branch-picker').focus(); closePicker();}
+  });
+  document.addEventListener('input', event => {
+    const el = event.target;
+    if (el.id==='task-search') {filters.q=el.value; updateTaskRows();}
+    if (el.id==='branch-picker') {form.code=''; updatePicker(el.value);}
+    if (el.id==='checkin-note') form.note=el.value;
+    if (el.id==='report-search') {report.q=el.value; updateStats();}
+    if (el.id==='rate-min' || el.id==='rate-max') {report[el.id==='rate-min'?'min':'max']=el.value; updateStats();}
+    if (el.id==='task-title') editTask.title=el.value;
+    if (el.id==='task-start' || el.id==='task-end') editTask[el.id==='task-start'?'start':'end']=el.value;
+    if (el.id==='assignment-search') {editTask.query=el.value; updateAssignmentRows();}
+    if (el.dataset.field) editTask.assignments[Number(el.dataset.index)][el.dataset.field]=el.value;
+  });
+  document.addEventListener('change', event => {
+    const el = event.target;
+    const key = {'task-status':'status','task-activity':'activity'}[el.id];
+    if (key) {filters[key]=el.value; updateTaskRows();}
+    const statKey = {'report-status':'status','report-channel':'channel','report-from':'from','report-to':'to'}[el.id];
+    if (statKey) {report[statKey]=el.value; updateStats();}
+    if (el.id==='report-task') {
+      Object.assign(report,{taskId:Number(el.value),q:'',status:'',channel:'',min:'',max:'',from:'',to:'',expanded:new Set()});
+      render();
+    }
+    if (el.id==='checkin-task') {form.taskId=Number(el.value); form.code=''; render();}
+    if (['camera-input','file-input'].includes(el.id)) {
+      const files = [...el.files];
+      const images = files.filter(file => file.type.startsWith('image/'));
+      const room = 5-form.photos.length;
+      form.photos.push(...images.slice(0,room).map(file => URL.createObjectURL(file)));
+      el.value='';
+      updatePhotos();
+      byId('checkin-error').textContent = images.length>room ? '最多上传 5 张照片，超出的照片未添加。' : images.length<files.length ? '请使用图片文件。' : '';
+    }
+    if (el.id==='import-file') {const file=el.files[0]; el.value=''; void importAssignments(file,editTask);}
+  });
+  document.addEventListener('submit', event => {
+    const el = event.target;
+    if (el.id==='login-form') {
+      event.preventDefault();
+      const data = new FormData(el);
+      const p = accounts.find(p => p.phone===data.get('phone').trim() && p.password===data.get('password'));
+      if (!p || !p.active) {byId('login-error').textContent=p ? '该账号已停用。' : '账号或密码有误。'; return;}
+      session=p; go('home');
+    }
+    if (el.id==='password-form') {
+      event.preventDefault();
+      const data = new FormData(el);
+      const next = data.get('next');
+      const error = byId('password-error');
+      if (data.get('current') !== session.password) {error.textContent='当前密码有误。'; el.elements.current.focus(); return;}
+      if (next !== data.get('repeat')) {error.textContent='两次输入的新密码不一致。'; el.elements.repeat.focus(); return;}
+      session.password = next;
+      passwordDialog.close();
+      message('密码已修改');
+    }
+    if (el.id==='checkin-form') {
+      event.preventDefault();
+      const task=taskFor(form.taskId);
+      const a=pending(task).find(a => a.code===form.code);
+      const error=byId('checkin-error');
+      if (!a) {error.textContent='请选择当前任务中可打卡的支行。'; byId('branch-picker').focus(); return;}
+      if (!form.photos.length) {error.textContent='请至少上传 1 张培训照片。'; byId('file-input').focus(); return;}
+      a.record={channel:session.channel,person:session.name,time:timestamp(new Date()),photos:form.photos,note:form.note.trim()};
+      detail={task,a}; form=null; go('success');
+    }
+    if (el.id==='person-form') {
+      event.preventDefault();
+      const data=new FormData(el);
+      const name=data.get('name').trim(), phone=data.get('phone').trim(), channel=byId('person-channel').value;
+      const password=data.get('password') || editPerson.password;
+      const error=byId('person-error');
+      if (!name || (editPerson.role==='channel' && !channel)) {error.textContent='请填写姓名并选择渠道。'; return;}
+      if (accounts.some(p=>p.phone===phone && p.id!==editPerson.id)) {error.textContent='该手机号已存在。'; return;}
+      const next={...editPerson,id:editPerson.id || personSeq++,name,phone,channel,password};
+      if (editPerson.id) accounts=accounts.map(p=>p.id===next.id?next:p); else accounts.push(next);
+      if (session.id===next.id) session=next;
+      go('manage'); message(editPerson.id?'账号已更新':'账号已创建');
+    }
+    if (el.id==='task-form') {
+      event.preventDefault();
+      if (byId('save-task').disabled) return;
+      const {id,title,start,end,assignments} = editTask;
+      const error=byId('task-error');
+      const finalAssignments=assignments.map(a=>({...a,code:a.code.trim().toUpperCase()}));
+      if (!title.trim() || !start || !end || start>end) {error.textContent='请填写任务名称和有效日期，截止日期不得早于开始日期。'; return;}
+      if (!finalAssignments.length || finalAssignments.some(a=>!branchByCode.has(a.code) || !channels.includes(a.channel))) {error.textContent='请至少分配一家支行，并逐行选择有效的支行编号和渠道。'; return;}
+      if (new Set(finalAssignments.map(a=>a.code)).size!==finalAssignments.length) {error.textContent='同一任务中，支行编号不可重复。'; return;}
+      if (finalAssignments.some(a=>a.record && (a.record.time.slice(0,10)<start || a.record.time.slice(0,10)>end))) {error.textContent='修改后的任务日期需包含已经提交的打卡日期。'; return;}
+      const next={id:id || taskSeq++,title:title.trim(),start,end,assignments:finalAssignments};
+      if (id) tasks=tasks.map(t=>t.id===id?next:t); else tasks.push(next);
+      go('manage'); message(id?'任务已保存':'任务已创建');
+    }
+  });
+  render();
+  </script>
+</body>
+</html>
