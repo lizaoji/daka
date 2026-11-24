@@ -285,7 +285,28 @@ function renderHome() {
   const items = task ? owned(task) : [];
   const done = items.filter((item) => item.record).length;
   const progress = percent(done, items.length);
-  const hero = `<section class="home-hero"><div><h1 class="hero-title">${safe(task?.title || '暂无有效打卡任务')}</h1>${task ? `<span class="hero-period">${icon('cal')}${period(task)}</span>` : ''}</div>${task ? `<div class="hero-progress"><strong>${done}<span class="small"> / ${items.length}</span></strong><p class="small">负责支行已打卡</p><div class="progress" role="progressbar" aria-label="支行打卡进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}"><i style="width:${progress}%"></i></div></div>` : ''}</section>`;
+  const hero = `<section class="home-hero">
+    <img class="hero-image" src="/daka/assets/home-calendar.webp" width="1774" height="887" alt="" fetchpriority="high">
+    <div class="hero-copy">
+      ${task ? '<p class="hero-context">当前任务</p>' : ''}
+      <h1 class="hero-title">${safe(task?.title || '暂无有效打卡任务')}</h1>
+      ${task ? `<p class="hero-period">${icon('cal')}<span>${period(task)}</span></p>` : ''}
+    </div>
+  </section>`;
+  const summary = task
+    ? `<section class="hero-progress" aria-labelledby="home-progress-title">
+        <div class="hero-progress-head">
+          <h2 id="home-progress-title">打卡进度</h2>
+          <span>共 ${items.length} 家支行</span>
+        </div>
+        <dl class="hero-progress-metrics">
+          <div><dt>已打卡</dt><dd>${done}</dd></div>
+          <div><dt>待打卡</dt><dd>${items.length - done}</dd></div>
+          <div><dt>打卡率</dt><dd>${progress}<span>%</span></dd></div>
+        </dl>
+        <div class="progress" role="progressbar" aria-label="支行打卡进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}"><i style="width:${progress}%"></i></div>
+      </section>`
+    : '';
   const actions = [
     ['start', 'camera', '马上打卡', '选择支行并上传培训照片'],
     ['tasks', 'list', '打卡任务', '查看负责支行和完成状态'],
@@ -296,7 +317,7 @@ function renderHome() {
       ['manage', 'sliders', '管理配置', '管理人员和安排任务'],
     );
   const actionsHtml = `<div class="home-grid">${actions.map(([where, glyph, label, description]) => `<button type="button" data-go="${where}" class="action ${where === 'start' ? 'highlight' : ''}"><span class="action-icon">${icon(glyph)}</span><span class="action-label"><strong>${label}</strong><small>${description}</small></span>${icon('right')}</button>`).join('')}</div>`;
-  return `<div class="home-list">${hero}${actionsHtml}</div>`;
+  return `<div class="home-list">${hero}${summary}${actionsHtml}</div>`;
 }
 function renderTasks() {
   return `${pageHead('打卡任务', '查看本渠道负责的支行及打卡进度。')}<section class="panel"><div class="controls">${search('task-search', '搜索支行名称或编号', filters.q)}${select('task-status', '打卡状态', optsStatus, filters.status)}${select(
@@ -570,9 +591,39 @@ async function exportReport() {
   }
 }
 
+function accountRow(person, protectedAdminId) {
+  const protectedAdmin = person.id === protectedAdminId;
+  const current = person.id === session.id;
+  const disabled = protectedAdmin
+    ? ' disabled aria-describedby="last-admin-help"'
+    : '';
+  return `<div class="account-grid">
+    <div>
+      <div class="row">
+        <strong>${safe(person.name)}</strong>
+        <span class="tag ${person.active ? 'ok' : ''}">${person.active ? '启用' : '已停用'}</span>
+        ${person.role === 'admin' ? '<span class="small muted">管理员</span>' : ''}
+        ${current ? '<span class="small muted">当前登录</span>' : ''}
+      </div>
+      <p class="small muted">${safe(person.channel || '未绑定渠道')} · ${safe(person.phone)}</p>
+      ${protectedAdmin ? '<p id="last-admin-help" class="small muted">至少保留一名启用的管理员。</p>' : ''}
+    </div>
+    <div class="row">
+      <button class="btn" type="button" data-person-edit="${person.id}">编辑</button>
+      <button class="btn" type="button" data-person-toggle="${person.id}"${disabled}>${person.active ? '停用' : '启用'}</button>
+      <button class="btn danger" type="button" data-person-delete="${person.id}"${disabled}>删除</button>
+    </div>
+  </div>`;
+}
+
 function renderManage() {
   const people = tab === 'people';
-  return `${pageHead('管理配置', '管理渠道账号与支行培训安排。')}<section class="panel"><div class="section-head row between"><div class="tabs" aria-label="管理配置"><button type="button" data-manage="people" aria-pressed="${people}">人员管理</button><button type="button" data-manage="tasks" aria-pressed="${!people}">任务安排</button></div><button class="btn primary" type="button" ${people ? 'data-person-edit="new"' : 'data-task-edit="new"'}>${icon('plus')}${people ? '创建账号' : '创建任务'}</button></div>${people ? accounts.map((p) => `<div class="account-grid"><div><div class="row"><strong>${safe(p.name)}</strong><span class="tag ${p.active ? 'ok' : ''}">${p.active ? '启用' : '已停用'}</span>${p.role === 'admin' ? '<span class="small muted">管理员</span>' : ''}</div><p class="small muted">${safe(p.channel || '未绑定渠道')} · ${safe(p.phone)}</p></div><div class="row"><button class="btn" type="button" data-person-edit="${p.id}">编辑</button>${p.id !== session.id ? `<button class="btn" type="button" data-person-toggle="${p.id}">${p.active ? '停用' : '启用'}</button><button class="btn danger" type="button" data-person-delete="${p.id}">删除</button>` : ''}</div></div>`).join('') : tasks.map((t) => `<div class="account-grid"><div><div class="row"><strong>${safe(t.title)}</strong><span class="tag ${taskStatus(t) === 'active' ? 'ok' : ''}">${activityLabel[taskStatus(t)]}</span></div><p class="small muted">${period(t)} · ${t.assignments.length} 家支行</p></div><button class="btn" type="button" data-task-edit="${t.id}">查看并修改</button></div>`).join('')}</section>`;
+  const activeAdmins = accounts.filter(
+    (person) => person.role === 'admin' && person.active,
+  );
+  const protectedAdminId =
+    activeAdmins.length === 1 ? activeAdmins[0].id : null;
+  return `${pageHead('管理配置', '管理渠道账号与支行培训安排。')}<section class="panel"><div class="section-head row between"><div class="tabs" aria-label="管理配置"><button type="button" data-manage="people" aria-pressed="${people}">人员管理</button><button type="button" data-manage="tasks" aria-pressed="${!people}">任务安排</button></div><button class="btn primary" type="button" ${people ? 'data-person-edit="new"' : 'data-task-edit="new"'}>${icon('plus')}${people ? '创建账号' : '创建任务'}</button></div>${people ? accounts.map((person) => accountRow(person, protectedAdminId)).join('') : tasks.map((t) => `<div class="account-grid"><div><div class="row"><strong>${safe(t.title)}</strong><span class="tag ${taskStatus(t) === 'active' ? 'ok' : ''}">${activityLabel[taskStatus(t)]}</span></div><p class="small muted">${period(t)} · ${t.assignments.length} 家支行</p></div><button class="btn" type="button" data-task-edit="${t.id}">查看并修改</button></div>`).join('')}</section>`;
 }
 function startPerson(id) {
   const p = accounts.find((p) => p.id === Number(id));
@@ -864,7 +915,13 @@ async function updateAccount(button, id, method, data, confirmation) {
   const epoch = identityEpoch;
   button.disabled = true;
   try {
-    await api(`/accounts/${id}`, method, data);
+    const { account } = await api(`/accounts/${id}`, method, data);
+    if (epoch !== identityEpoch) return;
+    if (account.id === session?.id && !account.active) {
+      clearSession();
+      message(confirmation);
+      return;
+    }
     if (!(await refresh(epoch))) return;
     if (page === 'manage') render();
     message(confirmation);
@@ -1000,18 +1057,27 @@ document.addEventListener('click', (event) => {
     const person = accounts.find(
       (item) => item.id === Number(data.personToggle || data.personDelete),
     );
+    const current = person.id === session.id;
     if (data.personToggle) {
-      void updateAccount(
-        button,
-        person.id,
-        'PATCH',
-        { active: !person.active },
-        person.active ? '账号已停用' : '账号已启用',
-      );
+      const toggle = () =>
+        void updateAccount(
+          button,
+          person.id,
+          'PATCH',
+          { active: !person.active },
+          person.active ? '账号已停用' : '账号已启用',
+        );
+      if (current)
+        confirmAction(
+          '停用账号',
+          '停用当前登录账号后，会立即退出登录。',
+          toggle,
+        );
+      else toggle();
     } else {
       confirmAction(
         '删除账号',
-        `确认删除「${person.name}」的账号？该人员的历史打卡记录会保留。`,
+        `确认删除「${person.name}」的账号？历史打卡记录会保留。${current ? '删除后会立即退出登录。' : ''}`,
         () => {
           void updateAccount(
             button,

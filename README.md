@@ -1,6 +1,6 @@
 # 渠道打卡
 
-手机 H5 入口是 `/daka`。使用 Flask 和 SQLite，打卡记录及照片一起保存在数据库里。正式部署通过 Waitress 监听本机回环地址，由现有 HTTPS 站点反代。
+手机 H5 入口是 `/daka`。使用 Flask 和 SQLite，打卡记录及照片一起保存在数据库里。本机运行时 Waitress 默认监听回环地址，正式部署由现有 HTTPS 站点反代到 Docker 内部网络。
 
 ## 配置与启动
 
@@ -36,6 +36,8 @@
 
 ## 正式发布
 
-目标是 `https://cjhxpm.work/daka`。先核对站点的既有代理配置，在指定节点以服务方式启动 Waitress。将 `/daka` 和 `/daka/` 下的请求以原路径转发到本机服务，上传请求体上限要支持五张照片，服务接受的整次请求上限为 76 MiB。
+目标是 `https://cjhxpm.work/daka`。使用本仓库的 Dockerfile 构建，容器名 `channel-checkin`，仅接入现有 Nginx 的 Docker 网络。持久化目录在主机 `/opt/channel-checkin/data`，挂载到容器 `/data`，由容器 UID `10001` 读写。首次初始化时，将包含 `phone`、`name`、`password` 的管理员 JSON 通过标准输入交给 `create_app({'ADMIN': ...})`；正式运行容器直接使用已初始化的数据库。
+
+容器启动后，运行 `deploy/enable_nginx.py`，使既有 Nginx 的 `/daka` 和 `/daka/` 按原路径转发到内部服务。脚本备份原配置并检查 HTTPS 就绪状态。整次上传请求上限为 76 MiB。导入正式名录时，将 JSON 只读挂载到临时容器，以 `CHANNEL_CHECKIN_CATALOG` 指向该文件、共享 `/data`，调用一次 `create_app()` 即可导入。
 
 正式入口验收包括角色隔离、任务分配、打卡后重启仍可读、图片导出、恢复备份，以及 iOS Safari 和 Android Chrome 实机拍照、相册选择、提交及大图查看。上线前使用明确标识的验收账号和数据，保留原站点配置以便回滚。

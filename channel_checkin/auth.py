@@ -83,9 +83,13 @@ def login() -> Response:
 def logout() -> Response:
     db().execute('DELETE FROM login_session WHERE digest=?', (current_digest(),))
     response = jsonify(ok=True)
+    clear_session_cookie(response)
+    return response
+
+
+def clear_session_cookie(response: Response) -> None:
     response.delete_cookie(COOKIE, path='/daka', secure=current_app.config['COOKIE_SECURE'], httponly=True,
                            samesite='Lax')
-    return response
 
 
 @bp.post('/password')
@@ -147,8 +151,11 @@ def edit_account(account_id: int) -> Response:
         active = value.get('active', bool(target['active']))
         if not isinstance(active, bool):
             raise ApiError('账号状态无效。')
-        if admin['id'] == account_id and (delete or not active):
-            raise ApiError('不能停用或删除当前管理员账号。', 409)
+        if target['role'] == 'admin' and target['active'] and (delete or not active):
+            another_admin = connection.execute('''SELECT 1 FROM account
+                WHERE role='admin' AND active=1 AND deleted=0 AND id<>? LIMIT 1''', (account_id,)).fetchone()
+            if another_admin is None:
+                raise ApiError('至少保留一名启用的管理员。', 409)
         phone = phone_number(value.get('phone', target['phone']))
         name = text(value.get('name', target['name']), '姓名', 30)
         channel = assigned_channel(connection, value.get('channel', target['channel'] or ''),
@@ -161,4 +168,7 @@ def edit_account(account_id: int) -> Response:
             (phone, name, channel, active and not delete, delete, hashed or target['password_hash'], account_id)).fetchone()
         if delete or not active or hashed is not None:
             connection.execute('DELETE FROM login_session WHERE account_id=?', (account_id,))
-    return jsonify(account=account_view(changed))
+    response = jsonify(account=account_view(changed))
+    if admin['id'] == account_id and not changed['active']:
+        clear_session_cookie(response)
+    return response

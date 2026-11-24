@@ -1,0 +1,6 @@
+*
+!Dockerfile
+!requirements.txt
+!channel_checkin/
+!channel_checkin/**
+**/__pycache__/
