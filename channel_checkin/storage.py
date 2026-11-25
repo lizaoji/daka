@@ -55,10 +55,12 @@ CREATE TABLE IF NOT EXISTS assignment (
     PRIMARY KEY (task_id, branch_code)
 );
 CREATE INDEX IF NOT EXISTS assignment_channel ON assignment(channel);
+'''
+CHECKIN_SCHEMA = '''
 CREATE TABLE IF NOT EXISTS checkin (
     id INTEGER PRIMARY KEY,
-    task_id INTEGER NOT NULL,
-    branch_code TEXT NOT NULL,
+    task_id INTEGER,
+    branch_code TEXT NOT NULL REFERENCES branch(code),
     checked_at TEXT NOT NULL,
     person_id INTEGER NOT NULL REFERENCES account(id),
     person TEXT NOT NULL,
@@ -67,13 +69,15 @@ CREATE TABLE IF NOT EXISTS checkin (
     photo_count INTEGER NOT NULL CHECK(photo_count BETWEEN 1 AND 5),
     UNIQUE (task_id, branch_code),
     FOREIGN KEY (task_id, branch_code) REFERENCES assignment(task_id, branch_code)
-);
+)
+'''
+PHOTO_SCHEMA = '''
 CREATE TABLE IF NOT EXISTS photo (
     checkin_id INTEGER NOT NULL REFERENCES checkin(id),
     position INTEGER NOT NULL CHECK(position BETWEEN 1 AND 5),
     content BLOB NOT NULL,
     PRIMARY KEY (checkin_id, position)
-);
+)
 '''
 
 
@@ -153,6 +157,27 @@ def password_hash(value: Any) -> str:
     return generate_password_hash(value, method='pbkdf2:sha256:600000')
 
 
+def initialize_checkins(connection: sqlite3.Connection) -> None:
+    # Rebuild both tables together so the photo foreign key stays valid throughout migration.
+    legacy = any(column['name'] == 'task_id' and column['notnull']
+                 for column in connection.execute('PRAGMA table_info(checkin)'))
+    if legacy:
+        connection.execute('ALTER TABLE photo RENAME TO old_photo')
+        connection.execute('ALTER TABLE checkin RENAME TO old_checkin')
+    connection.execute(CHECKIN_SCHEMA)
+    connection.execute(PHOTO_SCHEMA)
+    if legacy:
+        connection.execute('''INSERT INTO checkin
+            (id,task_id,branch_code,checked_at,person_id,person,channel,note,photo_count)
+            SELECT id,task_id,branch_code,checked_at,person_id,person,channel,note,photo_count FROM old_checkin''')
+        connection.execute('''INSERT INTO photo(checkin_id,position,content)
+            SELECT checkin_id,position,content FROM old_photo''')
+        connection.execute('DROP TABLE old_photo')
+        connection.execute('DROP TABLE old_checkin')
+    connection.execute('CREATE INDEX IF NOT EXISTS checkin_time ON checkin(checked_at)')
+    connection.execute('CREATE INDEX IF NOT EXISTS checkin_channel_time ON checkin(channel,checked_at)')
+
+
 def initialize() -> None:
     path = Path(current_app.config['DATABASE'])
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -164,6 +189,7 @@ def initialize() -> None:
         catalog = json.loads(Path(file).read_text(encoding='utf-8-sig'))
     admin = current_app.config['ADMIN']
     with transaction() as connection:
+        initialize_checkins(connection)
         if catalog is not None:
             seed_catalog(connection, catalog)
         connection.execute("""UPDATE branch SET name=rtrim(name) || '私行'

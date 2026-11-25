@@ -1,3 +1,4 @@
+import { mountCheckinReport, newCheckinReportState } from './checkin-report.mjs';
 import {
   coverageExport,
   coverageForTask,
@@ -84,6 +85,7 @@ const reportFilters = () => ({
   dir: 1,
   expanded: new Set(),
 });
+const checkinReports = { records: newCheckinReportState(), totals: newCheckinReportState(true) };
 const report = {
   taskId: null,
   view: 'branch',
@@ -179,6 +181,8 @@ function clearSession() {
     to: '',
     ...reportFilters(),
   });
+  checkinReports.records = newCheckinReportState();
+  checkinReports.totals = newCheckinReportState(true);
   go('login', 'replace');
 }
 
@@ -217,8 +221,10 @@ const optsStatus = [
 ];
 const backNames = {
   home: '返回首页',
-  tasks: '返回打卡任务',
-  stats: '返回打卡统计',
+  tasks: '返回任务打卡',
+  stats: '返回任务打卡统计',
+  records: '返回打卡记录',
+  totals: '返回总打卡统计',
   manage: '返回管理配置',
 };
 const pageHead = (title, description, backPage = 'home', aside = '') =>
@@ -255,6 +261,8 @@ function render() {
     detail: renderDetail,
     success: renderSuccess,
     stats: renderStats,
+    records: renderCheckinReportPage,
+    totals: renderCheckinReportPage,
     manage: renderManage,
     taskEdit: renderTaskEdit,
     personEdit: renderPersonEdit,
@@ -262,7 +270,22 @@ function render() {
   if (page === 'tasks') updateTaskRows();
   if (page === 'stats' && tasks.length) updateStats();
   if (page === 'checkin') updatePhotos();
+  if (page === 'records' || page === 'totals') {
+    const source = page;
+    const epoch = identityEpoch;
+    mountCheckinReport(byId('checkin-report'), {
+      state: checkinReports[source], admin: source === 'totals', branches, channels,
+      serverClock, offset, select, dateField, safe, api,
+      onError: (error, field) => failure(error, field, epoch),
+      onRecord: (id) => void openRecord(id, source),
+    });
+  }
 }
+
+function renderCheckinReportPage() {
+  return `${pageHead(page === 'totals' ? '总打卡统计' : '打卡记录', '')}<section class="panel" id="checkin-report"></section>`;
+}
+
 function historyEntry() {
   return history.state?.channelCheckin;
 }
@@ -282,11 +305,10 @@ function rememberPage(next, mode) {
   if (next === 'personEdit') route.id = editPerson.id;
   if (next === 'taskEdit') route.id = editTask.id;
   if (next === 'checkin')
-    Object.assign(route, { id: form.taskId, code: form.code, back: form.back });
+    Object.assign(route, { id: form.taskId, code: form.code, back: form.back, checkinMode: form.mode });
   if (next === 'detail' || next === 'success') {
     Object.assign(route, {
-      id: detail.task.id,
-      code: detail.a.code,
+      recordId: detail.id,
       back: detail.back,
     });
   }
@@ -309,7 +331,7 @@ function rememberPage(next, mode) {
 function go(next, mode = 'push') {
   if (!session && next !== 'login') return;
   if (
-    ['stats', 'manage', 'taskEdit', 'personEdit'].includes(next) &&
+    ['stats', 'totals', 'manage', 'taskEdit', 'personEdit'].includes(next) &&
     session?.role !== 'admin'
   )
     return;
@@ -335,9 +357,12 @@ function restorePage(entry) {
   switch (route.page) {
     case 'home':
     case 'tasks':
+    case 'records':
+      if (route.page !== 'home' && session.role !== 'channel') return false;
       go(route.page, 'restore');
       return true;
     case 'stats':
+    case 'totals':
     case 'manage':
       if (session.role !== 'admin') return false;
       if (route.page === 'manage')
@@ -345,14 +370,13 @@ function restorePage(entry) {
       go(route.page, 'restore');
       return true;
     case 'checkin':
-      start(route.id, route.code, 'restore', route.back);
+      if (session.role !== 'channel') return false;
+      start(route.id, route.code, 'restore', route.back, route.checkinMode);
       return true;
     case 'detail':
     case 'success': {
-      const record = assignmentDetail(route.id, route.code, route.back);
-      if (!record) return false;
-      detail = record;
-      go(route.page, 'restore');
+      if (!route.recordId) return false;
+      void openRecord(route.recordId, route.back, route.page, 'restore');
       return true;
     }
     case 'personEdit':
@@ -427,18 +451,20 @@ function renderHome() {
     : '';
   const actions = admin
     ? [
-      ['stats', 'chart', '打卡统计', '查看渠道服务覆盖进度'],
+      ['stats', 'chart', '任务打卡统计', '查看任务覆盖进度'],
+      ['totals', 'chart', '总打卡统计', '查看全部打卡和明细'],
       ['manage', 'sliders', '管理配置', '管理人员和安排任务'],
     ]
     : [
-      ['start', 'camera', '马上打卡', '选择支行并上传培训照片'],
-      ['tasks', 'list', '打卡任务', '查看负责支行和完成状态'],
+      ['tasks', 'list', '任务打卡', '查看负责支行和完成状态'],
+      ['start', 'camera', '自由打卡', '选择支行并上传培训照片'],
+      ['records', 'cal', '打卡记录', '查询本渠道打卡明细'],
     ];
-  const actionsHtml = `<div class="home-grid">${actions.map(([where, glyph, label, description]) => `<button type="button" data-go="${where}" class="action ${where === 'start' ? 'highlight' : ''}"><span class="action-icon">${icon(glyph)}</span><span class="action-label"><strong>${label}</strong><small>${description}</small></span>${icon('right')}</button>`).join('')}</div>`;
+  const actionsHtml = `<div class="home-grid">${actions.map(([where, glyph, label, description]) => `<button type="button" data-go="${where}" class="action ${where === 'tasks' ? 'highlight' : where === 'start' ? 'secondary' : ''}"><span class="action-icon">${icon(glyph)}</span><span class="action-label"><strong>${label}</strong><small>${description}</small></span>${icon('right')}</button>`).join('')}</div>`;
   return `<div class="home-list">${hero}${summary}${actionsHtml}</div>`;
 }
 function renderTasks() {
-  return `${pageHead('打卡任务', '查看本渠道负责的支行及打卡进度。')}<section class="panel"><div class="controls">${search('task-search', '搜索支行名称或编号', filters.q)}${select('task-status', '打卡状态', optsStatus, filters.status)}${select(
+  return `${pageHead('任务打卡', '查看本渠道负责的支行及打卡进度。')}<section class="panel"><div class="controls">${search('task-search', '搜索支行名称或编号', filters.q)}${select('task-status', '打卡状态', optsStatus, filters.status)}${select(
     'task-activity',
     '任务状态',
     [
@@ -488,45 +514,48 @@ function start(
   code = '',
   mode = 'push',
   back = page === 'tasks' ? 'tasks' : 'home',
+  checkinMode = taskId || back === 'tasks' ? 'task' : 'free',
 ) {
-  const available = tasks.filter((task) => pending(task).length);
-  const task = taskId ? taskFor(taskId) : available[0];
+  const available = checkinMode === 'task' ? availableTasks() : [];
+  const task = taskId ? available.find((item) => item.id === Number(taskId)) : available[0];
   if (page === 'checkin' && form)
     form.photos.forEach((photo) => URL.revokeObjectURL(photo.url));
-  const selected = pending(task).some((item) => item.code === code) ? code : '';
-  form = { taskId: task?.id, code: selected, back, note: '', photos: [] };
+  form = { taskId: task?.id, mode: checkinMode, code: '', back, note: '', photos: [] };
+  if (checkinBranches().some((branch) => branch.code === code)) form.code = code;
   go('checkin', mode);
 }
+
+const checkinModes = { free: '自由打卡', task: '任务打卡' };
+const availableTasks = () => tasks.filter((task) => pending(task).length);
+const checkinBranches = () => form.mode === 'free' ? branches :
+  pending(taskFor(form.taskId)).map(({ code }) => branchByCode.get(code));
 function infoFields(time, channel, person) {
   return `<div class="inline-info"><div><small>打卡时间</small><strong class="mono">${safe(time)}</strong></div><div><small>打卡渠道</small><strong>${safe(channel || '未绑定渠道')}</strong></div><div><small>打卡人</small><strong>${safe(person)}</strong></div></div>`;
 }
 function renderCheckin() {
-  const available = tasks.filter((task) => pending(task).length);
-  const task = taskFor(form.taskId);
-  if (!available.length || !task || !pending(task).length)
-    return `${pageHead('马上打卡', '', form.back)}<div class="panel empty"><p>${session.channel ? '暂无可打卡的支行。' : '当前账号未绑定渠道。'}</p>${navButton('tasks', '查看打卡任务', 'ghost')}</div>`;
-  return `${pageHead('马上打卡', '记录本次支行培训。', form.back)}<form class="panel stack" id="checkin-form">${infoFields(`${timestamp(serverClock())}（提交时记录）`, session.channel, session.name)}
-    ${select(
-      'checkin-task',
-      '打卡任务',
-      available.map((t) => [t.id, t.title]),
-      task.id,
-    )}
-    <div class="field"><label for="branch-picker">分支行 <span class="required">*</span></label><div class="picker"><input class="input" id="branch-picker" type="search" role="combobox" aria-expanded="false" aria-controls="branch-choices" autocomplete="off" placeholder="选择或搜索支行" value="${form.code ? safe(branchName(form.code)) : ''}"><div id="branch-choices" class="choices" aria-label="可打卡支行" hidden></div></div><small>搜索本任务中由你所在渠道负责的支行</small></div>
+  const taskMode = form.mode === 'task';
+  const available = taskMode ? availableTasks() : [];
+  const choices = available.map((task) => [task.id, task.title]);
+  if (!form.taskId) choices.unshift(['', available.length ? '请选择打卡任务' : '暂无可打卡任务']);
+  const title = form.back === 'tasks' ? '任务打卡' : '自由打卡';
+  return `${pageHead(title, '', form.back)}<form class="panel stack" id="checkin-form">${infoFields(`${timestamp(serverClock())}（提交时记录）`, session.channel, session.name)}
+    ${form.back === 'tasks' ? '' : select('checkin-mode', '打卡方式', Object.entries(checkinModes), form.mode)}
+    ${taskMode ? select('checkin-task', '打卡任务', choices, form.taskId || '') : ''}
+    <div class="field"><label for="branch-picker">分支行 <span class="required">*</span></label><div class="picker"><input class="input" id="branch-picker" type="search" role="combobox" aria-expanded="false" aria-controls="branch-choices" autocomplete="off" placeholder="选择或搜索支行" value="${form.code ? safe(branchName(form.code)) : ''}"><div id="branch-choices" class="choices" aria-label="可打卡支行" hidden></div></div><small>${taskMode ? '搜索本任务中由你所在渠道负责的支行' : '可搜索支行名称、编号或所属综支'}</small></div>
     <div class="field"><label>培训照片 <span class="required">*</span> <small id="photo-count" aria-live="polite"></small></label><div id="photo-grid" class="photo-grid"></div><div class="row photo-actions"><label class="btn file-label" id="take-label">${icon('camera')}拍照<input class="visually-hidden" type="file" id="camera-input" accept="image/*" capture="environment" aria-label="拍照"></label><label class="btn file-label" id="album-label">${icon('image')}从相册选<input class="visually-hidden" type="file" id="file-input" accept="image/*" multiple aria-label="从相册选"></label></div></div>
     <label class="field">备注 <small>选填</small><textarea id="checkin-note" maxlength="500" placeholder="可填写培训主题或现场情况">${safe(form.note)}</textarea></label><div class="error" id="checkin-error" role="alert"></div><div class="submit-row"><button class="btn primary" type="submit">提交打卡</button></div></form>`;
 }
 function updatePicker(query = '') {
   const list = byId('branch-choices');
   if (!list) return;
-  const items = pending(taskFor(form.taskId)).filter((a) =>
-    matches(query, branchName(a.code), a.code),
+  const items = checkinBranches().filter((branch) =>
+    matches(query, branch.name, branch.code, branch.district),
   );
   list.innerHTML =
     items
       .map(
-        (a) =>
-          `<button class="choice" type="button" data-branch="${safe(a.code)}"><strong>${safe(branchName(a.code))}</strong><small>${safe(a.code)} · ${safe(branchByCode.get(a.code).district)}</small></button>`,
+        (branch) =>
+          `<button class="choice" type="button" data-branch="${safe(branch.code)}"><strong>${safe(branch.name)}</strong><small>${safe(branch.code)}${branch.district ? ` · ${safe(branch.district)}` : ''}</small></button>`,
       )
       .join('') || '<div class="empty">没有符合条件的支行</div>';
   list.hidden = false;
@@ -586,12 +615,13 @@ async function preparePhoto(draft, photo) {
   }
 }
 function renderDetail() {
-  const { task, a } = detail;
-  const record = a.record;
-  return `${pageHead('打卡详情', `${safe(task.title)} · ${safe(branchName(a.code))}`, detail.back || 'tasks', statusTag(true))}<section class="panel stack">${infoFields(record.time, record.channel, record.person)}<div><h3>分支行</h3><p class="muted">${safe(branchName(a.code))} · ${safe(a.code)}</p></div><div class="stack"><h3>培训照片</h3><div class="photo-grid">${photosHtml(record.photos, false)}</div></div><div><h3>备注</h3><p class="muted literal">${safe(record.note || '未填写')}</p></div></section>`;
+  if (!detail) return '<p class="panel empty" role="status">正在加载打卡详情…</p>';
+  const { code, branch, district, time, channel, person, mode, task, photos, note, back } = detail;
+  return `${pageHead('打卡详情', safe(task || checkinModes[mode]), back, statusTag(true))}<section class="panel stack">${infoFields(time, channel, person)}<div><h3>分支行</h3><p class="muted">${[branch, code, district].filter(Boolean).map(safe).join(' · ')}</p></div><div class="stack"><h3>培训照片</h3><div class="photo-grid">${photosHtml(photos, false)}</div></div><div><h3>备注</h3><p class="muted literal">${safe(note || '未填写')}</p></div></section>`;
 }
 function renderSuccess() {
-  return `<section class="panel success"><div class="success-icon">${icon('check')}</div><h1>打卡成功</h1><p class="muted">${safe(detail.task.title)} · ${safe(branchName(detail.a.code))}</p><div class="row"><button class="btn primary" type="button" data-return="tasks">返回打卡任务</button>${navButton('detail', '查看本次记录')}</div></section>`;
+  if (!detail) return '<p class="panel empty" role="status">正在加载打卡记录…</p>';
+  return `<section class="panel success"><div class="success-icon">${icon('check')}</div><h1>打卡成功</h1><p class="muted">${safe(detail.task || checkinModes[detail.mode])} · ${safe(detail.branch)}</p><div class="row"><button class="btn primary" type="button" data-return="${detail.back}">${backNames[detail.back]}</button>${navButton('detail', '查看本次记录')}</div></section>`;
 }
 function reportTag(item) {
   return `<span class="tag ${item.checked ? 'ok' : 'wait'}">${reportStatus(item)}</span>`;
@@ -612,7 +642,7 @@ function numberField(id, label, value) {
 function renderStats() {
   const description = '按任务查看渠道服务覆盖进度';
   if (!tasks.length)
-    return pageHead('打卡统计', description) + '<section class="panel empty">暂无打卡任务</section>';
+    return pageHead('任务打卡统计', description) + '<section class="panel empty">暂无打卡任务</section>';
   if (!taskFor(report.taskId)) selectReportTask(tasks[0]);
 
   const { task, channels, districts } = reportData();
@@ -629,7 +659,7 @@ function renderStats() {
     <button type="button" class="btn" data-action="export-image">${icon('down')}导出图片</button>
     <button type="button" class="btn" data-action="export-excel">${icon('down')}导出 Excel</button>
     </div>`;
-  return `${pageHead('打卡统计', description, 'home', exportButtons)}
+  return `${pageHead('任务打卡统计', description, 'home', exportButtons)}
     <section class="panel stat-panel"><div class="section-head row between"><div class="task-choice">${select(
       'report-task', '统计任务', tasks.map((t) => [t.id, t.title]), task.id,
     )}</div><div class="tabs" aria-label="统计视图">${tabs}</div></div>
@@ -912,7 +942,7 @@ document.addEventListener('keydown', (event) => {
       updatePicker(form.code ? '' : event.target.value);
     byId('branch-choices').querySelector('button')?.focus();
   }
-  if (event.key === 'Escape' && event.target.closest('.picker')) {
+  if (page === 'checkin' && event.key === 'Escape' && event.target.closest('.picker')) {
     closePicker();
     byId('branch-picker').focus();
     closePicker();
@@ -984,8 +1014,13 @@ document.addEventListener('change', (event) => {
     selectReportTask(taskFor(el.value));
     render();
   }
-  if (el.id === 'checkin-task') {
-    form.taskId = Number(el.value);
+  if (el.id === 'checkin-mode' || el.id === 'checkin-task') {
+    if (el.id === 'checkin-mode') {
+      form.mode = el.value;
+      form.taskId = form.mode === 'task' ? availableTasks()[0]?.id : null;
+    } else {
+      form.taskId = Number(el.value);
+    }
     form.code = '';
     rememberPage('checkin', 'replace');
     render();
@@ -1068,12 +1103,12 @@ async function openPage(target, mode = 'push') {
   try {
     if (
       session &&
-      ['home', 'tasks', 'start', 'manage', 'stats'].includes(target)
+      ['home', 'tasks', 'start', 'records', 'totals', 'manage', 'stats'].includes(target)
     ) {
       if (!(await refresh(epoch))) return;
     }
     if (navigation !== token) return;
-    if (target === 'start') start();
+    if (target === 'start') start(null, '', mode);
     else
       go(target, target === 'detail' && page === 'success' ? 'replace' : mode);
   } catch (error) {
@@ -1163,16 +1198,26 @@ async function downloadAssignments(button, path, name) {
   }
 }
 
-function assignmentDetail(id, code, back) {
-  const task = taskFor(id);
-  const assignment = task?.assignments.find((item) => item.code === code);
-  if (
-    assignment?.record &&
-    (session.role === 'admin' || assignment.channel === session.channel)
-  ) {
-    return { task, a: assignment, back };
+async function openRecord(id, back, target = 'detail', mode = 'push') {
+  if (navigation) return;
+  const token = (navigation = Symbol());
+  const epoch = identityEpoch;
+  if (mode === 'restore') {
+    detail = null;
+    go(target, mode);
   }
-  return null;
+  try {
+    const { record } = await api(`/checkins/${id}`);
+    if (navigation !== token || identityEpoch !== epoch) return;
+    detail = { ...record, back };
+    go(target, mode);
+  } catch (error) {
+    if (navigation !== token) return;
+    if (mode === 'restore' && epoch === identityEpoch) go(back, 'replace');
+    failure(error, null, epoch);
+  } finally {
+    if (navigation === token) navigation = null;
+  }
 }
 
 function openAssignment(location, showDetail) {
@@ -1182,15 +1227,8 @@ function openAssignment(location, showDetail) {
     start(id, code);
     return;
   }
-  const record = assignmentDetail(
-    id,
-    code,
-    page === 'stats' ? 'stats' : 'tasks',
-  );
-  if (record) {
-    detail = record;
-    go('detail');
-  }
+  const record = taskFor(id)?.assignments.find((item) => item.code === code)?.record;
+  if (record) void openRecord(record.id, page === 'stats' ? 'stats' : 'tasks');
 }
 
 document.addEventListener('click', (event) => {
@@ -1219,7 +1257,7 @@ document.addEventListener('click', (event) => {
     updatePhotos();
   } else if (data.photo !== undefined) {
     event.preventDefault();
-    byId('photo-large').src = detail.a.record.photos[Number(data.photo)];
+    byId('photo-large').src = detail.photos[Number(data.photo)];
     byId('photo-dialog').showModal();
   } else if (data.report) {
     if (report.view !== data.report) {
@@ -1293,9 +1331,9 @@ document.addEventListener('click', (event) => {
 async function submitCheckin(element) {
   const draft = form;
   const { taskId, code } = draft;
-  if (!pending(taskFor(taskId)).some((item) => item.code === code)) {
+  if (!checkinBranches().some((branch) => branch.code === code)) {
     byId('branch-picker').focus();
-    throw new Error('请选择当前任务中可打卡的支行。');
+    throw new Error(draft.mode === 'task' ? '请选择当前任务中可打卡的支行。' : '请选择名录中的支行。');
   }
   if (!draft.photos.length) throw new Error('请至少上传 1 张培训照片。');
   const body = new FormData();
@@ -1306,20 +1344,19 @@ async function submitCheckin(element) {
   const unlock = lockControls(element);
   let result;
   try {
-    result = await api(`/tasks/${taskId}/checkins`, 'POST', body);
+    const path = draft.mode === 'task' ? `/tasks/${taskId}/checkins` : '/checkins';
+    result = await api(path, 'POST', body);
   } finally {
     draft.submitting = false;
     unlock();
   }
-  const { task } = result;
   if (form !== draft) return;
-  const position = tasks.findIndex((item) => item.id === task.id);
-  if (position >= 0) tasks[position] = task;
-  detail = {
-    task,
-    a: task.assignments.find((item) => item.code === code),
-    back: draft.back,
-  };
+  const { task, record } = result;
+  if (task) {
+    const position = tasks.findIndex((item) => item.id === task.id);
+    if (position >= 0) tasks[position] = task;
+  }
+  detail = { ...record, back: draft.back };
   draft.photos.forEach((photo) => URL.revokeObjectURL(photo.url));
   form = null;
   go('success', 'replace');

@@ -584,6 +584,10 @@ main {
   color: var(--accent);
   background: var(--light);
 }
+.secondary .action-icon {
+  color: var(--sub);
+  background: #f1f5f9;
+}
 .highlight .action-icon {
   color: white;
   background: linear-gradient(145deg, #4f91d5, #2864ad);
@@ -919,6 +923,93 @@ label.field,
   font-size: clamp(23px, 4.8vw, 34px);
   line-height: 1.05;
   letter-spacing: -0.055em;
+}
+.checkin-report-tabs {
+  display: inline-grid;
+  grid-template-columns: repeat(4, auto);
+  max-width: 100%;
+}
+.checkin-report-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin: 12px 0 9px;
+}
+.report-catalog {
+  min-width: 0;
+}
+.report-catalog summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  padding: 8px 11px;
+  color: var(--ink);
+  background: white;
+  cursor: pointer;
+}
+.report-catalog summary::after {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 2px 4px 0;
+  border: solid var(--sub);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.report-catalog summary span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.report-catalog-choices {
+  min-width: min(235px, 100%);
+  max-height: 285px;
+}
+.report-catalog-list .choice {
+  align-items: center;
+}
+.checkin-report-period {
+  margin: 0 0 10px;
+}
+.checkin-report-dates {
+  margin-bottom: 10px;
+}
+.checkin-report-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+}
+.checkin-report-table td {
+  white-space: nowrap;
+}
+.checkin-report-table :is([data-checkin-record], [data-district-row]) {
+  cursor: pointer;
+}
+.checkin-report-table :is([data-checkin-record], [data-district-row]):hover td {
+  background: #f5f9ff;
+}
+.checkin-report-child td {
+  background: #f5f8fc;
+}
+@media (max-width: 500px) {
+  .checkin-report-tabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+  }
+  .tabs.checkin-report-tabs button {
+    padding-inline: 3px;
+  }
+  .checkin-report-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .checkin-report-metrics .metric {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 350px) {
+  .checkin-report-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .stat-panel .controls {
   margin-top: 15px;

@@ -26,7 +26,7 @@ def test_staff_only_sees_own_assignments_and_cross_task_items_are_independent(ap
     data = api(staff, 'GET', '/data').get_json()
     assert [(item['id'], item['status']) for item in data['tasks']] == [(task['id'], 'active'), (extra['id'], 'upcoming')]
     assert [[branch['code'] for branch in item['assignments']] for item in data['tasks']] == [['001'], ['001']]
-    assert [branch['code'] for branch in data['branches']] == ['001']
+    assert [branch['code'] for branch in data['branches']] == ['001', '002', '003']
     assert 'accounts' not in data
     response = api(admin, 'PUT', f"/tasks/{task['id']}", json={
         **task, 'assignments': task['assignments'] * 2,

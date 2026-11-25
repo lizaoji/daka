@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import datetime
+from typing import Any
 from io import BytesIO
 
 from flask import Blueprint, Response, jsonify, request, send_file
@@ -11,7 +12,7 @@ from werkzeug.datastructures import FileStorage
 
 from .auth import actor, checkin_actor
 from .storage import ApiError, SHANGHAI, db, now, text, transaction
-from .tasks import task_status, task_views
+from .tasks import local_time, task_status, task_views
 
 
 bp = Blueprint('checkins', __name__)
@@ -36,8 +37,12 @@ def normalized_photo(file: FileStorage, position: int) -> bytes:
         raise ApiError(f'无法读取第 {position} 张照片，请重新选取。') from error
 
 
-def confirm_checkin(connection: sqlite3.Connection, user: sqlite3.Row, task_id: int, code: str,
+def confirm_checkin(connection: sqlite3.Connection, user: sqlite3.Row, task_id: int | None, code: str,
                     timestamp: datetime) -> None:
+    if task_id is None:
+        if connection.execute('SELECT 1 FROM branch WHERE code=?', (code,)).fetchone() is None:
+            raise ApiError('找不到名录中的支行。', 404)
+        return
     item = connection.execute('''SELECT a.channel,t.start_date,t.end_date,c.id AS checked
         FROM assignment a JOIN task t ON t.id=a.task_id
         LEFT JOIN checkin c ON c.task_id=t.id AND c.branch_code=a.branch_code
@@ -59,8 +64,38 @@ def preview_photo() -> Response:
     return Response(normalized_photo(file, 1), mimetype='image/jpeg')
 
 
+CHECKIN_ROWS = '''SELECT c.*, b.name AS branch, b.district, t.title AS task
+    FROM checkin c JOIN branch b ON b.code=c.branch_code LEFT JOIN task t ON t.id=c.task_id'''
+
+
+def record_view(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        'id': row['id'], 'time': local_time(row['checked_at']).strftime('%Y-%m-%d %H:%M:%S'),
+        'channel': row['channel'], 'person': row['person'], 'code': row['branch_code'],
+        'branch': row['branch'], 'district': row['district'], 'task': row['task'],
+        'mode': 'free' if row['task_id'] is None else 'task',
+    }
+
+
+def record_detail(connection: sqlite3.Connection, checkin_id: int, user: sqlite3.Row) -> dict[str, Any]:
+    row = connection.execute(CHECKIN_ROWS + ' WHERE c.id=? AND (? OR c.channel=?)',
+                             (checkin_id, user['role'] == 'admin', user['channel'])).fetchone()
+    if row is None:
+        raise ApiError('打卡记录不存在或不可访问。', 404)
+    return {**record_view(row), 'note': row['note'],
+            'photos': [f'/daka/api/checkins/{checkin_id}/photos/{position}'
+                       for position in range(1, row['photo_count'] + 1)]}
+
+
+@bp.get('/checkins/<int:checkin_id>')
+def get_checkin(checkin_id: int) -> Response:
+    with transaction(write=False) as connection:
+        return jsonify(record=record_detail(connection, checkin_id, actor()))
+
+
+@bp.post('/checkins')
 @bp.post('/tasks/<int:task_id>/checkins')
-def submit_checkin(task_id: int) -> tuple[Response, int]:
+def submit_checkin(task_id: int | None = None) -> tuple[Response, int]:
     user = checkin_actor()
     code = text(request.form.get('code'), '支行', 40)
     note = text(request.form.get('note', ''), '备注', 500, optional=True)
@@ -78,9 +113,11 @@ def submit_checkin(task_id: int) -> tuple[Response, int]:
             (task_id, code, timestamp.isoformat(), user['id'], user['name'], user['channel'], note, len(photos))).fetchone()['id']
         connection.executemany('INSERT INTO photo(checkin_id,position,content) VALUES(?,?,?)',
                                [(checkin_id, position, photo) for position, photo in enumerate(photos, 1)])
-        task = task_views(connection, timestamp.astimezone(SHANGHAI).date().isoformat(),
-                          channel=user['channel'], task_id=task_id)[0]
-    return jsonify(task=task), 201
+        result = {'record': record_detail(connection, checkin_id, user)}
+        if task_id is not None:
+            result['task'] = task_views(connection, timestamp.astimezone(SHANGHAI).date().isoformat(),
+                                        channel=user['channel'], task_id=task_id)[0]
+    return jsonify(result), 201
 
 
 @bp.get('/checkins/<int:checkin_id>/photos/<int:position>')

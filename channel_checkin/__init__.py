@@ -8,7 +8,7 @@ from typing import Any
 from flask import Flask, Response, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
-from . import auth, checkins, tasks, workbooks
+from . import auth, checkin_reports, checkins, tasks, workbooks
 from .storage import ApiError, close_db, initialize
 
 
@@ -36,6 +36,7 @@ def create_app(config: dict[str, Any] | None = None) -> Flask:
     app.register_blueprint(auth.bp, url_prefix='/daka/api')
     app.register_blueprint(tasks.bp, url_prefix='/daka/api')
     app.register_blueprint(checkins.bp, url_prefix='/daka/api')
+    app.register_blueprint(checkin_reports.bp, url_prefix='/daka/api')
     app.register_blueprint(workbooks.bp, url_prefix='/daka/api')
 
     @app.get('/daka')

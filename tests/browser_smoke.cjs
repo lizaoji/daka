@@ -132,7 +132,8 @@ async function accept(browser, origin, fixture, photo, database) {
   assert.equal(await page.locator('.login-cover').count(), 0);
   await login(admin);
   await title('您是管理员，暂无支行覆盖任务').waitFor();
-  assert.equal(await page.locator('.home-grid button').count(), 2);
+  assert.deepEqual(await page.locator('.home-grid button').evaluateAll((rows) => rows.map((row) => row.dataset.go)),
+    ['stats', 'totals', 'manage']);
   await navigate('manage');
   await button('创建账号').click();
   await page.goBack();
@@ -212,15 +213,34 @@ async function accept(browser, origin, fixture, photo, database) {
 
   await logout();
   await login(staff);
-  assert.equal(await page.locator('.home-grid button').count(), 2);
+  assert.deepEqual(await page.locator('.home-grid button').evaluateAll((rows) => rows.map((row) => row.dataset.go)),
+    ['tasks', 'start', 'records']);
+  assert.ok(await page.locator('[data-go="tasks"].highlight').count());
+  await navigate('start');
+  await title('自由打卡').waitFor();
+  assert.equal(await page.locator('#checkin-mode').inputValue(), 'free');
+  assert.equal(await page.locator('#checkin-task').count(), 0);
+  await page.locator('#checkin-mode').selectOption('task');
+  assert.notEqual(await page.locator('#checkin-task').inputValue(), '');
+  await page.locator('#branch-picker').fill('徐家汇');
+  await page.getByText('没有符合条件的支行').waitFor();
+  await page.locator('#checkin-mode').selectOption('free');
+  await page.locator('#branch-picker').fill('徐汇');
+  await page.getByRole('button', { name: /徐家汇支行/ }).click();
+  await page.locator('#file-input').setInputFiles(photo);
+  await page.locator('#checkin-note').fill('任务外到访');
+  await button('提交打卡').click();
+  await title('打卡成功').waitFor();
+  await home();
   await navigate('tasks');
-  await title('打卡任务').waitFor();
+  await title('任务打卡').waitFor();
   assert.equal(await page.locator('.task-row').count(), 2);
   assert.equal(await page.getByText('徐家汇支行', { exact: true }).count(), 0);
   await page.getByRole('button', { name: /陆家嘴支行/ }).click();
+  assert.equal(await page.locator('#checkin-mode').count(), 0);
   assert.equal(await page.locator('#branch-picker').inputValue(), '陆家嘴支行');
   await page.goBack();
-  await title('打卡任务').waitFor();
+  await title('任务打卡').waitFor();
   await page.goForward();
   assert.equal(await page.locator('#branch-picker').inputValue(), '陆家嘴支行');
   await button('提交打卡').click();
@@ -253,7 +273,7 @@ async function accept(browser, origin, fixture, photo, database) {
   await page.reload();
   await title('打卡详情').waitFor();
   await page.goBack();
-  await title('打卡任务').waitFor();
+  await title('任务打卡').waitFor();
   await page.getByText(staff.name, { exact: false }).last().waitFor();
   await page.getByRole('button', { name: /临港支行/ }).click();
   await page.locator('#file-input').setInputFiles(photo);
@@ -262,6 +282,22 @@ async function accept(browser, origin, fixture, photo, database) {
   await page.locator('.brand').click();
   await title('验收培训任务').waitFor();
   assert.equal(await page.getByRole('progressbar').getAttribute('aria-valuenow'), '100');
+  await navigate('records');
+  await title('打卡记录').waitFor();
+  assert.equal(await page.locator('#all-period').inputValue(), 'month');
+  await page.locator('[data-checkin-record]').nth(2).waitFor();
+  assert.equal(await page.locator('.checkin-report-metrics strong').first().textContent(), '3');
+  await button('打卡时间').click();
+  assert.equal(await page.locator('th[aria-sort="ascending"]').count(), 1);
+  await page.locator('#all-mode').selectOption('free');
+  await button('徐家汇支行').waitFor();
+  assert.equal(await page.locator('[data-checkin-record]').count(), 1);
+  await button('徐家汇支行').click();
+  await page.getByText('任务外到访').waitFor();
+  await button('返回打卡记录').click();
+  await button('徐家汇支行').waitFor();
+  assert.equal(await page.locator('#all-mode').inputValue(), 'free');
+  await home();
 
   await identity();
   await button('修改密码').click();
@@ -275,6 +311,49 @@ async function accept(browser, origin, fixture, photo, database) {
   await logout();
 
   await login(admin);
+  await navigate('totals');
+  await title('总打卡统计').waitFor();
+  assert.equal(await button('渠道视图').getAttribute('aria-pressed'), 'true');
+  await page.locator('.checkin-report-table tbody tr').nth(2).waitFor();
+  assert.deepEqual(await page.locator('.checkin-report-metrics strong').allTextContents(), ['3', '2', '1', '0.03', '0.23']);
+  await page.locator('#all-period').selectOption('range');
+  await page.locator('#all-from').waitFor();
+  assert.notEqual(await page.locator('#all-from').inputValue(), '');
+  await page.locator('#all-period').selectOption('week');
+
+  await page.locator('[data-catalog="channel"] summary').click();
+  await page.getByRole('searchbox', { name: '搜索渠道' }).fill('华夏');
+  await button('华夏基金').click();
+  await page.locator('[data-catalog="code"] summary').click();
+  await page.getByRole('searchbox', { name: '搜索分支行' }).fill('002');
+  await page.getByRole('button', { name: /徐家汇支行/ }).click();
+  await button('支行视图').click();
+  await page.locator('.checkin-report-table td').getByText('徐家汇支行', { exact: true }).waitFor();
+  assert.deepEqual(await page.locator('.checkin-report-table tbody tr td').allTextContents(),
+    ['徐家汇支行', '徐汇', '1', '1', '0', '1']);
+  await page.locator('#all-mode').selectOption('task');
+  await page.locator('.checkin-report-table td').getByText('徐家汇支行', { exact: true }).waitFor();
+  assert.deepEqual(await page.locator('.checkin-report-table tbody tr td').allTextContents(),
+    ['徐家汇支行', '徐汇', '0', '0', '0', '0']);
+
+  await button('综支视图').click();
+  await button('徐汇').click();
+  assert.deepEqual(await page.locator('.checkin-report-child td').allTextContents(),
+    ['', '徐家汇支行', '0', '0', '0', '0']);
+  await button('打卡明细').click();
+  await page.getByText('没有符合筛选条件的打卡记录').waitFor();
+  await page.locator('#all-mode').selectOption('free');
+  await page.locator('[data-checkin-record] button').click();
+  await page.getByText('任务外到访').waitFor();
+  await button('返回总打卡统计').click();
+  await page.locator('[data-checkin-record]').waitFor();
+  assert.equal(await button('打卡明细').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('[data-checkin-record] td').last().textContent(), '');
+  await page.setViewportSize({ width: 320, height: 800 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await home();
+
   const apiHeaders = { 'X-Requested-With': 'ChannelCheckin' };
   const currentTask = (await (await page.request.get(`${origin}/daka/api/data`)).json()).tasks[0];
   const reportTask = {
@@ -311,7 +390,7 @@ with connect(argv[1]) as db:
         db.execute("INSERT INTO photo VALUES(?,1,?)", (checkin.lastrowid, image.getvalue()))
 `, database, String(reportId)], { cwd: root });
   await navigate('stats');
-  await title('打卡统计').waitFor();
+  await title('任务打卡统计').waitFor();
   const taskSelect = page.locator('#report-task');
   const from = page.locator('#report-from');
   const to = page.locator('#report-to');
@@ -389,7 +468,7 @@ with connect(argv[1]) as db:
   await button('陆家嘴支行').click();
   await title('打卡详情').waitFor();
   await page.goBack();
-  await title('打卡统计').waitFor();
+  await title('任务打卡统计').waitFor();
   assert.equal(await button('渠道视图').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('.expand-line').count(), 2);
   await checkMetrics(['3', '1', '1', '1', '33.3%']);
@@ -441,7 +520,7 @@ with connect(argv[1]) as db:
                    [(int(argv[2]), code, '嘉实基金') for code, _, _ in codes])
 `, database, String(reportId)], { cwd: root });
   await page.reload();
-  await title('打卡统计').waitFor();
+  await title('任务打卡统计').waitFor();
   await page.evaluate(() => {
     const fillText = CanvasRenderingContext2D.prototype.fillText;
     window.largeExport = [];

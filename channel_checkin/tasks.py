@@ -34,7 +34,7 @@ def task_views(connection: sqlite3.Connection, date_string: str, *,
     for row in rows:
         checkin_id = row['id']
         record = None if checkin_id is None else {
-            'time': local_time(row['checked_at']).isoformat(sep=' ', timespec='seconds')[:19],
+            'id': checkin_id, 'time': local_time(row['checked_at']).isoformat(sep=' ', timespec='seconds')[:19],
             'person': row['person'], 'channel': row['checked_channel'], 'note': row['note'],
             'photos': [f'/daka/api/checkins/{checkin_id}/photos/{position}'
                        for position in range(1, row['photo_count'] + 1)],
@@ -53,9 +53,7 @@ def data() -> Response:
         date_string = timestamp.astimezone(SHANGHAI).date().isoformat()
         is_admin = user['role'] == 'admin'
         tasks = task_views(connection, date_string, channel=None if is_admin else user['channel'] or '')
-        branch_codes = {item['code'] for task in tasks for item in task['assignments']}
-        branches = [dict(row) for row in connection.execute('SELECT * FROM branch ORDER BY code')
-                    if is_admin or row['code'] in branch_codes]
+        branches = [dict(row) for row in connection.execute('SELECT * FROM branch ORDER BY code')]
         result = {'user': account_view(user), 'serverTime': timestamp.isoformat(), 'tasks': tasks, 'branches': branches,
                   'channels': [row['name'] for row in connection.execute('SELECT name FROM channel ORDER BY name')]
                   if is_admin else [user['channel']] if user['channel'] else []}
