@@ -95,26 +95,29 @@ def coverage_rows(value: Any, max_rows: int, max_columns: int) -> list[list[str 
 
 
 @bp.post('/coverage.xlsx')
-def export_coverage() -> Response:
+@bp.post('/checkin-reports.xlsx', defaults={'total_report': True})
+def export_coverage(total_report: bool = False) -> Response:
     actor(admin=True)
     request.max_content_length = 16 * 1024 * 1024
     value = payload()
     overview = coverage_rows(value.get('overview'), 24, 2)
-    results = coverage_rows(value.get('rows'), 1048576, 4)
-    details = coverage_rows(value.get('details'), 1048576, 4)
+    results = coverage_rows(value.get('rows'), 1048576, 7 if total_report else 4)
+    details = coverage_rows(value.get('details'), 1048576, 6 if total_report else 4)
     if not overview or not results:
         raise ApiError('缺少统计导出数据。')
     book = Workbook(write_only=True)
     text_style = Alignment(vertical='center', wrap_text=True)
+    result_widths = (26, 25, 20, 25, 25, 17, 30) if total_report else (44, 39, 32, 15)
+    detail_widths = (28, 30, 15, 15, 15, 15) if total_report else (44, 42, 36, 16)
     for title, rows, widths in (
-        ('统计概览', overview, (20, 100)),
-        ('统计结果', results, (44, 39, 32, 15)),
-        ('展开明细', details, (44, 42, 36, 16)),
+        ('统计概览', overview, (24, 100) if total_report else (20, 100)),
+        ('统计结果', results, result_widths),
+        ('展开明细', details, detail_widths),
     ):
         if not rows:
             continue
         sheet = book.create_sheet(title)
-        for column, width in zip('ABCD', widths):
+        for column, width in zip('ABCDEFG', widths):
             sheet.column_dimensions[column].width = width
         if rows is not overview:
             sheet.freeze_panes = 'A2'
@@ -132,7 +135,8 @@ def export_coverage() -> Response:
                     cell.font = HEADER_FONT
                 cells.append(cell)
             sheet.append(cells)
-    return download(book, '渠道打卡-覆盖统计.xlsx')
+    name = '总打卡统计' if total_report else '覆盖统计'
+    return download(book, f'渠道打卡-{name}.xlsx')
 
 
 @bp.post('/coverage-images.zip')

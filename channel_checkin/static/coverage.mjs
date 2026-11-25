@@ -158,8 +158,8 @@ export function coverageSheets(report) {
   const details = report.entries.flatMap((entry) => entry.details);
   return {
     overview: [
-      ['任务', report.title], ['视图', report.viewLabel], ...report.metadata,
-      ['导出时间', report.exportedAt], [], ['汇总'], ...report.summary,
+      [report.titleLabel || '任务', report.title], ['视图', report.viewLabel], ...report.metadata,
+      ['导出时间', report.exportedAt], ...(report.summary.length ? [[], ['汇总'], ...report.summary] : []),
     ],
     rows: [
       report.columns.map(([, label]) => label),
@@ -199,12 +199,14 @@ export async function coverageImages(report) {
     return { cells, widths, height, lineHeight, font, color, fill, indent };
   }
 
-  const widths = report.view === 'branch' ? [312, 292, 260, 120] : [480, 168, 196, 140];
+  const widths = report.widths || (report.view === 'branch' ? [312, 292, 260, 120] : [480, 168, 196, 140]);
   const header = [
     layoutRow([`${report.title} · ${report.viewLabel}`], [984], { size: 26, bold: true, fill: '#e9f2fc' }),
     ...report.metadata.map(([label, value]) => layoutRow([`${label}  ${value}`], [984], { color: palette.muted })),
-    layoutRow([report.summary.map(([label, value]) => `${label}  ${value}`).join('    ')], [984],
-      { color: palette.accent, bold: true }),
+    ...(report.summary.length ? [layoutRow(
+      [report.summary.map(([label, value]) => `${label}  ${value}`).join('    ')], [984],
+      { color: palette.accent, bold: true },
+    )] : []),
     layoutRow(report.columns.map(([, label]) => label), widths, { bold: true, fill: '#e8f1fc' }),
   ];
   const heightOf = (rows) => rows.reduce((height, row) => height + row.height, 0);
@@ -227,6 +229,8 @@ export async function coverageImages(report) {
       { fill: i % 2 ? undefined : '#f4f8fc' });
     const detailRows = details.map((detail) => {
       const fields = detail.slice(1);
+      if (report.alignDetails)
+        return layoutRow(['', ...fields], widths, { size: 15, color: palette.muted, fill: '#f7f9fc' });
       return layoutRow(fields, fields.length === 3 ? [330, 496, 130] : [826, 130],
         { size: 15, color: palette.muted, fill: '#f7f9fc', indent: 28 });
     });

@@ -29,6 +29,12 @@ const metricsByView = {
     ['daily', '渠道日均打卡数'], ['weekly', '渠道周均打卡数']],
   branch: [['branches', '支行数'], ['dailyCoverage', '支行日均被渠道覆盖数']],
 };
+const imageWidths = {
+  channel: [242, 110, 128, 188, 128, 188],
+  branch: [260, 234, 110, 120, 130, 130],
+  district: [260, 234, 110, 120, 130, 130],
+  records: [175, 158, 132, 156, 147, 98, 118],
+};
 const number = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
 const compare = new Intl.Collator('zh-CN', { numeric: true }).compare;
 
@@ -40,7 +46,8 @@ export function newCheckinReportState(admin = false) {
 }
 
 export function mountCheckinReport(root, {
-  state, admin, branches, channels, serverClock, offset, select, dateField, safe, api, onError, onRecord,
+  state, admin, branches, channels, serverClock, offset, select, dateField, safe, api,
+  exportControls, onExport, onError, onRecord,
 }) {
   const catalog = {
     code: branches.map((branch) => ({
@@ -61,8 +68,11 @@ export function mountCheckinReport(root, {
     }
   };
 
+  const catalogLabel = (key) => catalog[key].find((item) => item.value === state[key])?.name
+    || (key === 'code' ? '全部分支行' : '全部渠道');
+
   function picker(key, label) {
-    const labelText = catalog[key].find((item) => item.value === state[key])?.name || `全部${label}`;
+    const labelText = catalogLabel(key);
     return `<div class="field report-catalog"><span class="control-label" id="all-${key}-label">${label}</span>
       <details class="picker" data-catalog="${key}">
         <summary class="input" aria-labelledby="all-${key}-label all-${key}-value"><span id="all-${key}-value">${safe(labelText)}</span></summary>
@@ -119,19 +129,78 @@ export function mountCheckinReport(root, {
 
   let requestNumber = 0;
   let data = null;
+  let loadedRange;
+  let exporting = false;
+  const exportButtons = exportControls?.querySelectorAll('button') || [];
+
+  function updateExportButtons() {
+    for (const button of exportButtons) button.disabled = !data || exporting;
+  }
+
+  const cellValue = (row, key) => {
+    if (key === 'mode') return methods[row.mode];
+    if (key === 'children') return row.children.length;
+    return row[key] ?? '';
+  };
+
+  function presentation() {
+    const { view, order, direction } = state;
+    const detail = view === 'records';
+    const columns = detail ? (admin ? detailColumns : recordsColumns) : summaryColumns[view];
+    const metricColumns = metricsByView[admin ? view : 'own'] || [];
+    const rows = detail ? [...data.rows].sort((left, right) =>
+      compare(cellValue(left, order), cellValue(right, order)) * direction || right.id - left.id,
+    ) : data.rows;
+    return { columns, metricColumns, rows };
+  }
+
+  function exportSnapshot() {
+    const { view, order, direction, expanded } = state;
+    const { columns, metricColumns, rows } = presentation();
+    const [from, to] = loadedRange;
+    const metadata = [
+      ['打卡起始日期', from], ['打卡结束日期', to],
+      ['分支行', catalogLabel('code')], ['渠道', catalogLabel('channel')],
+      ['打卡方式', methods[state.mode] || '所有打卡'],
+    ];
+    if (view === 'records') {
+      const label = columns.find(([key]) => key === order)[1];
+      metadata.push(['排序', `${label} ${direction === 1 ? '升序' : '降序'}`]);
+    }
+    return {
+      title: '总打卡统计', titleLabel: '统计', view, viewLabel: views[view], metadata,
+      summary: metricColumns.map(([key, label]) => [label, Number(number.format(data.metrics[key]).replaceAll(',', ''))]),
+      columns, widths: imageWidths[view], alignDetails: true,
+      detailColumns: ['综支', '支行', ...checkinColumns.map(([, label]) => label)],
+      entries: rows.map((row) => ({
+        values: columns.map(([key]) => cellValue(row, key)),
+        details: view === 'district' && expanded.has(row.name)
+          ? row.children.map((child) => [row.name, child.name, ...checkinColumns.map(([key]) => cellValue(child, key))])
+          : [],
+      })),
+    };
+  }
+
+  exportControls?.addEventListener('click', async (event) => {
+    const format = event.target.closest('button')?.dataset.checkinExport;
+    if (!format || !data || exporting) return;
+    exporting = true;
+    updateExportButtons();
+    try {
+      await onExport(format, exportSnapshot());
+    } finally {
+      exporting = false;
+      updateExportButtons();
+    }
+  });
 
   function renderResults() {
     if (!data) return;
     const { view, order, direction, expanded } = state;
     const detail = view === 'records';
-    const columns = detail ? (admin ? detailColumns : recordsColumns) : summaryColumns[view];
-    const metricColumns = metricsByView[admin ? view : 'own'] || [];
+    const { columns, metricColumns, rows } = presentation();
     const metrics = metricColumns.length ? `<div class="metrics checkin-report-metrics">${metricColumns.map(([key, label]) =>
       `<div class="metric"><small>${label}</small><strong>${number.format(data.metrics[key])}</strong></div>`).join('')}</div>` : '';
-    const display = (row, key) => key === 'mode' ? methods[row.mode] : row[key];
-    const rows = detail ? [...data.rows].sort((left, right) =>
-      compare(display(left, order) || '', display(right, order) || '') * direction || right.id - left.id,
-    ) : data.rows;
     const header = columns.map(([key, label]) => {
       if (!detail) return `<th scope="col">${label}</th>`;
       const orderLabel = key === order ? (direction === 1 ? 'ascending' : 'descending') : 'none';
@@ -142,14 +211,14 @@ export function mountCheckinReport(root, {
     const body = rows.map((row) => {
       if (detail) {
         const cells = columns.map(([key]) => key === (admin ? 'time' : 'branch')
-          ? `<td><button class="table-link" type="button">${safe(display(row, key))}</button></td>`
-          : cell(display(row, key))).join('');
+          ? `<td><button class="table-link" type="button">${safe(cellValue(row, key))}</button></td>`
+          : cell(cellValue(row, key))).join('');
         return `<tr data-checkin-record="${row.id}">${cells}</tr>`;
       }
-      if (view !== 'district') return `<tr>${columns.map(([key]) => cell(row[key])).join('')}</tr>`;
+      if (view !== 'district') return `<tr>${columns.map(([key]) => cell(cellValue(row, key))).join('')}</tr>`;
       const open = expanded.has(row.name);
-      const metrics = (item) => checkinColumns.map(([key]) => cell(item[key])).join('');
-      const mainRow = `<tr data-district-row="${safe(row.name)}"><td><button class="table-link" type="button" aria-expanded="${open}" data-checkin-district="${safe(row.name)}">${safe(row.name)}</button></td>${cell(row.children.length)}${metrics(row)}</tr>`;
+      const metrics = (item) => checkinColumns.map(([key]) => cell(cellValue(item, key))).join('');
+      const mainRow = `<tr data-district-row="${safe(row.name)}"><td><button class="table-link" type="button" aria-expanded="${open}" data-checkin-district="${safe(row.name)}">${safe(row.name)}</button></td>${cell(cellValue(row, 'children'))}${metrics(row)}</tr>`;
       const children = open ? row.children.map((child) =>
         `<tr class="checkin-report-child"><td></td>${cell(child.name)}${metrics(child)}</tr>`).join('') : '';
       return mainRow + children;
@@ -164,6 +233,7 @@ export function mountCheckinReport(root, {
   async function load() {
     const id = ++requestNumber;
     data = null;
+    updateExportButtons();
     const [from, to] = dates();
     const custom = state.period === 'range';
     root.querySelector('.checkin-report-dates').hidden = !custom;
@@ -180,7 +250,9 @@ export function mountCheckinReport(root, {
       const response = await api(`/checkin-reports?${query}`);
       if (!root.isConnected || id !== requestNumber) return;
       data = response;
+      loadedRange = [from, to];
       renderResults();
+      updateExportButtons();
     } catch (error) {
       if (root.isConnected && id === requestNumber) {
         result().innerHTML = '<div class="error" role="alert"></div>';
@@ -213,8 +285,7 @@ export function mountCheckinReport(root, {
       const key = activePicker.dataset.catalog;
       const value = attributes.catalogOption;
       state[key] = value;
-      root.querySelector(`#all-${key}-value`).textContent =
-        catalog[key].find((item) => item.value === value)?.name || (key === 'code' ? '全部分支行' : '全部渠道');
+      root.querySelector(`#all-${key}-value`).textContent = catalogLabel(key);
       activePicker.open = false;
       activePicker.querySelector('summary').focus();
       void load();

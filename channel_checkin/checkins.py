@@ -77,12 +77,21 @@ def record_view(row: sqlite3.Row) -> dict[str, Any]:
     }
 
 
-def record_detail(connection: sqlite3.Connection, checkin_id: int, user: sqlite3.Row) -> dict[str, Any]:
+def visible_record(connection: sqlite3.Connection, checkin_id: int, user: sqlite3.Row) -> sqlite3.Row:
     row = connection.execute(CHECKIN_ROWS + ' WHERE c.id=? AND (? OR c.channel=?)',
                              (checkin_id, user['role'] == 'admin', user['channel'])).fetchone()
     if row is None:
         raise ApiError('打卡记录不存在或不可访问。', 404)
-    return {**record_view(row), 'note': row['note'],
+    return row
+
+
+def can_delete_record(row: sqlite3.Row, user: sqlite3.Row) -> bool:
+    return bool(user['role'] == 'admin' or row['person_id'] == user['id'])
+
+
+def record_detail(connection: sqlite3.Connection, checkin_id: int, user: sqlite3.Row) -> dict[str, Any]:
+    row = visible_record(connection, checkin_id, user)
+    return {**record_view(row), 'note': row['note'], 'canDelete': can_delete_record(row, user),
             'photos': [f'/daka/api/checkins/{checkin_id}/photos/{position}'
                        for position in range(1, row['photo_count'] + 1)]}
 
@@ -91,6 +100,18 @@ def record_detail(connection: sqlite3.Connection, checkin_id: int, user: sqlite3
 def get_checkin(checkin_id: int) -> Response:
     with transaction(write=False) as connection:
         return jsonify(record=record_detail(connection, checkin_id, actor()))
+
+
+@bp.delete('/checkins/<int:checkin_id>')
+def delete_checkin(checkin_id: int) -> Response:
+    with transaction() as connection:
+        user = actor()
+        row = visible_record(connection, checkin_id, user)
+        if not can_delete_record(row, user):
+            raise ApiError('只能删除自己提交的打卡记录。', 403)
+        connection.execute('DELETE FROM photo WHERE checkin_id=?', (checkin_id,))
+        connection.execute('DELETE FROM checkin WHERE id=?', (checkin_id,))
+    return jsonify(taskId=row['task_id'], code=row['branch_code'])
 
 
 @bp.post('/checkins')

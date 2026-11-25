@@ -276,6 +276,9 @@ function render() {
     mountCheckinReport(byId('checkin-report'), {
       state: checkinReports[source], admin: source === 'totals', branches, channels,
       serverClock, offset, select, dateField, safe, api,
+      exportControls: byId('checkin-report-exports'),
+      onExport: (format, snapshot) =>
+        exportReport(format, { ...snapshot, exportedAt: timestamp(serverClock()) }, '/checkin-reports.xlsx'),
       onError: (error, field) => failure(error, field, epoch),
       onRecord: (id) => void openRecord(id, source),
     });
@@ -283,7 +286,8 @@ function render() {
 }
 
 function renderCheckinReportPage() {
-  return `${pageHead(page === 'totals' ? '总打卡统计' : '打卡记录', '')}<section class="panel" id="checkin-report"></section>`;
+  const total = page === 'totals';
+  return `${pageHead(total ? '总打卡统计' : '打卡记录', '', 'home', total ? reportExportButtons(true) : '')}<section class="panel" id="checkin-report"></section>`;
 }
 
 function historyEntry() {
@@ -616,8 +620,11 @@ async function preparePhoto(draft, photo) {
 }
 function renderDetail() {
   if (!detail) return '<p class="panel empty" role="status">正在加载打卡详情…</p>';
-  const { code, branch, district, time, channel, person, mode, task, photos, note, back } = detail;
-  return `${pageHead('打卡详情', safe(task || checkinModes[mode]), back, statusTag(true))}<section class="panel stack">${infoFields(time, channel, person)}<div><h3>分支行</h3><p class="muted">${[branch, code, district].filter(Boolean).map(safe).join(' · ')}</p></div><div class="stack"><h3>培训照片</h3><div class="photo-grid">${photosHtml(photos, false)}</div></div><div><h3>备注</h3><p class="muted literal">${safe(note || '未填写')}</p></div></section>`;
+  const { code, branch, district, time, channel, person, mode, task, photos, note, back, canDelete } = detail;
+  const deleteButton = canDelete
+    ? '<div class="submit-row"><button class="btn danger" type="button" data-action="delete-checkin">删除打卡</button></div>'
+    : '';
+  return `${pageHead('打卡详情', safe(task || checkinModes[mode]), back, statusTag(true))}<section class="panel stack">${infoFields(time, channel, person)}<div><h3>分支行</h3><p class="muted">${[branch, code, district].filter(Boolean).map(safe).join(' · ')}</p></div><div class="stack"><h3>培训照片</h3><div class="photo-grid">${photosHtml(photos, false)}</div></div><div><h3>备注</h3><p class="muted literal">${safe(note || '未填写')}</p></div>${deleteButton}</section>`;
 }
 function renderSuccess() {
   if (!detail) return '<p class="panel empty" role="status">正在加载打卡记录…</p>';
@@ -639,6 +646,17 @@ function dateField(id, label, value) {
 function numberField(id, label, value) {
   return `<label class="field"><span class="control-label">${label}</span><input type="number" id="${id}" min="0" max="100" step="0.1" inputmode="decimal" placeholder="${id === 'rate-min' ? '0' : '100'}" value="${safe(value)}"></label>`;
 }
+function reportExportButtons(total = false) {
+  const buttons = [
+    ['png', 'export-image', '导出图片'],
+    ['xlsx', 'export-excel', '导出 Excel'],
+  ];
+  return `<div class="row report-exports"${total ? ' id="checkin-report-exports"' : ''}>
+    ${buttons.map(([format, action, label]) => `<button type="button" class="btn" ${total
+      ? `data-checkin-export="${format}" disabled` : `data-action="${action}"`}>${icon('down')}${label}</button>`).join('')}
+  </div>`;
+}
+
 function renderStats() {
   const description = '按任务查看渠道服务覆盖进度';
   if (!tasks.length)
@@ -655,11 +673,7 @@ function renderStats() {
     [['', '全部渠道'], ...channels.map((name) => [name, name])], report.channel);
   const districtFilter = select('report-district', branchView ? '所属综支' : '综支',
     [['', '全部综支'], ...districts.map((name) => [name, name])], report.district);
-  const exportButtons = `<div class="row report-exports">
-    <button type="button" class="btn" data-action="export-image">${icon('down')}导出图片</button>
-    <button type="button" class="btn" data-action="export-excel">${icon('down')}导出 Excel</button>
-    </div>`;
-  return `${pageHead('任务打卡统计', description, 'home', exportButtons)}
+  return `${pageHead('任务打卡统计', description, 'home', reportExportButtons())}
     <section class="panel stat-panel"><div class="section-head row between"><div class="task-choice">${select(
       'report-task', '统计任务', tasks.map((t) => [t.id, t.title]), task.id,
     )}</div><div class="tabs" aria-label="统计视图">${tabs}</div></div>
@@ -737,9 +751,9 @@ function downloadBlob(blob, name) {
   saveDownload(url, name);
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
-async function exportReport(format) {
+async function exportReport(format, snapshot = coverageExport(reportData(), report, timestamp(serverClock())),
+                            workbookPath = '/coverage.xlsx') {
   const epoch = identityEpoch;
-  const snapshot = coverageExport(reportData(), report, timestamp(serverClock()));
   try {
     let blob;
     let extension = format;
@@ -754,7 +768,7 @@ async function exportReport(format) {
         extension = 'zip';
       }
     } else {
-      blob = await api('/coverage.xlsx', 'POST', coverageSheets(snapshot));
+      blob = await api(workbookPath, 'POST', coverageSheets(snapshot));
     }
     if (epoch !== identityEpoch) return;
     downloadBlob(blob, `渠道打卡-${snapshot.title}-${snapshot.viewLabel}-${today()}.${extension}`);
@@ -1151,6 +1165,12 @@ const toolbarActions = {
       button.disabled = false;
     }
   },
+  'delete-checkin'(button) {
+    const record = detail;
+    if (!record?.canDelete) return;
+    confirmAction('删除打卡', `确认删除「${record.branch}」的这条打卡记录？培训照片将一并删除。`,
+      () => void deleteRecord(record, button));
+  },
   'change-password'() {
     byId('account-menu').open = false;
     passwordDialog.showModal();
@@ -1193,6 +1213,28 @@ async function downloadAssignments(button, path, name) {
     if (epoch === identityEpoch) downloadBlob(book, name);
   } catch (error) {
     failure(error, byId('task-error'), epoch);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function deleteRecord(record, button) {
+  const epoch = identityEpoch;
+  button.disabled = true;
+  try {
+    const { taskId, code } = await api(`/checkins/${record.id}`, 'DELETE');
+    if (epoch !== identityEpoch) return;
+    const assignment = taskFor(taskId)?.assignments.find((item) => item.code === code);
+    if (assignment?.record?.id === record.id) assignment.record = null;
+    if (page === 'detail' && detail?.id === record.id) {
+      detail = null;
+      returnTo(record.back);
+    } else if (['home', 'tasks', 'stats', 'records', 'totals'].includes(page)) {
+      render();
+    }
+    message('已删除打卡记录');
+  } catch (error) {
+    failure(error, null, epoch);
   } finally {
     button.disabled = false;
   }

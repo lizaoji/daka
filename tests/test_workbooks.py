@@ -94,3 +94,32 @@ def test_coverage_workbook_preserves_details_numbers_and_literal_text(app):
     assert list(book['统计结果'].values)[1] == ('华夏基金', 2, 1, 0.5)
     assert book['统计结果']['D2'].number_format == '0.0%'
     assert list(book['展开明细'].values) == list(map(tuple, report['details']))
+
+
+def test_totals_workbook_accepts_wide_reports_for_admin_only(app):
+    admin, staff = app.test_client(), app.test_client()
+    assert login(admin).status_code == 200
+    add_staff(admin)
+    assert login(staff, '13800000001', '123456').status_code == 200
+    report = {
+        'overview': [['统计', '总打卡统计'], ['渠道日均打卡数', 0.5]],
+        'rows': [
+            ['打卡时间', '渠道', '打卡人', '支行名称', '所属综支', '打卡方式', '任务名称'],
+            ['2026-11-24 12:00:00', '华夏基金', '渠道同事', '陆家嘴支行', '浦东', '任务打卡', '=1+1'],
+            ['2026-11-24 11:00:00', '华夏基金', '渠道同事', '临港支行', '浦东', '自由打卡', ''],
+        ],
+        'details': [],
+    }
+    path = '/checkin-reports.xlsx'
+    assert api(staff, 'POST', path, json=report).status_code == 403
+    assert api(admin, 'POST', '/coverage.xlsx', json=report).status_code == 400
+    assert api(admin, 'POST', path, json={**report, 'rows': [report['rows'][0] + ['多余列']]}).status_code == 400
+    response = api(admin, 'POST', path, json=report)
+    assert response.status_code == 200
+    book = load_workbook(BytesIO(response.data))
+    assert book['统计概览']['B2'].value == 0.5
+    sheet = book['统计结果']
+    assert sheet.freeze_panes == 'A2'
+    assert sheet['G2'].value == '=1+1' and sheet['G2'].data_type == 's'
+    assert sheet['G3'].value in (None, '')
+    assert '展开明细' not in book.sheetnames

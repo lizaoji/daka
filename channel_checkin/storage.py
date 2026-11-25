@@ -58,7 +58,7 @@ CREATE INDEX IF NOT EXISTS assignment_channel ON assignment(channel);
 '''
 CHECKIN_SCHEMA = '''
 CREATE TABLE IF NOT EXISTS checkin (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     task_id INTEGER,
     branch_code TEXT NOT NULL REFERENCES branch(code),
     checked_at TEXT NOT NULL,
@@ -158,9 +158,9 @@ def password_hash(value: Any) -> str:
 
 
 def initialize_checkins(connection: sqlite3.Connection) -> None:
-    # Rebuild both tables together so the photo foreign key stays valid throughout migration.
-    legacy = any(column['name'] == 'task_id' and column['notnull']
-                 for column in connection.execute('PRAGMA table_info(checkin)'))
+    # Deleted IDs must never address a later record through a stale detail or photo URL.
+    existing = connection.execute("SELECT sql FROM sqlite_schema WHERE type='table' AND name='checkin'").fetchone()
+    legacy = existing is not None and 'AUTOINCREMENT' not in existing['sql'].upper()
     if legacy:
         connection.execute('ALTER TABLE photo RENAME TO old_photo')
         connection.execute('ALTER TABLE checkin RENAME TO old_checkin')
